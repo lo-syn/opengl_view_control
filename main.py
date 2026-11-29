@@ -63,7 +63,7 @@ class DefaultMenu(QWidget):
         # Add handlers
         self.osc_handler = OscHandler()
         self.shader_handler = ShaderHandler(self.osc_handler)
-        self.framebuffer_handler = FrameBufferHandler(self.osc_handler)
+        self.fb_handler = FrameBufferHandler(self.osc_handler)
         self.isf_handler = ISFHandler()
         self._current_fb = None
         self.audio_handler = None
@@ -77,8 +77,7 @@ class DefaultMenu(QWidget):
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
 
         self.ui = MenuUI(self, self.app_settings["key_mapping"])
-        self.fb_inputs = {0: None, 1: None}
-        self.update_framebuffer_status(self.framebuffer_handler)
+        self.ui.update_fb_status(self.fb_handler.status)
 
         # Connect actions to functions
         self.ui.list_widget.activateCurrentItem.connect(self.activate_item)
@@ -253,11 +252,6 @@ class DefaultMenu(QWidget):
                 self.shader_handler.send_shader(shader_path, reset=True)
             else:
                 self.shader_handler.send_shader(shader_path)
-
-
-    def update_framebuffer_status(self, framebuffer_handler: FrameBufferHandler):
-        self.ui.fb0_label.setText(f"fb0: {framebuffer_handler.framebuffer_status[0]}")
-        self.ui.fb1_label.setText(f"fb1: {framebuffer_handler.framebuffer_status[1]}")
 
     def set_midi_enabled(self, enabled: bool) -> bool:
         if enabled:

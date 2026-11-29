@@ -39,19 +39,22 @@ class DefaultListWidget(QListWidget):
     def __init__(self, key_mapping: Mapping[str, str]):
         super().__init__()
         handlers: dict[str, Callable[[], None]] = {
-            "LOAD_TO_FB0": lambda: self._emit_current_item(self.load_to_fb0),
-            "LOAD_TO_FB1": lambda: self._emit_current_item(self.load_to_fb1),
+            "LOAD_TO_FB0": lambda: self._emit_current_item(self.load_to_fb0.emit),
+            "LOAD_TO_FB1": lambda: self._emit_current_item(self.load_to_fb1.emit),
             "CTRL_FB0": self.ctrl_fb0.emit,
             "CTRL_FB1": self.ctrl_fb1.emit,
             "RIGHT": self.navigateRight.emit,
             "LEFT": self.navigateLeft.emit,
             "UP": lambda: self._move_current_row(-1),
             "DOWN": lambda: self._move_current_row(1),
-            "ENTER": lambda: self._emit_current_item(self.activateCurrentItem),
+            "ENTER": lambda: self._emit_current_item(self.activateCurrentItem.emit),
         }
-        reserved_keys = {
-            Qt.Key.Key_Escape.value,
-        }
+        self._enter_remapped = "ENTER" in key_mapping
+        reserved_keys = {Qt.Key.Key_Escape.value}
+        if not self._enter_remapped:
+            reserved_keys.update(
+                (Qt.Key.Key_Return.value, Qt.Key.Key_Enter.value)
+            )
         self._key_actions: dict[int, Callable[[], None]] = {}
 
         for action, key_name in key_mapping.items():
@@ -72,11 +75,13 @@ class DefaultListWidget(QListWidget):
 
             self._key_actions[key_value] = handler
 
-    def _emit_current_item(self, signal) -> None:
+    def _emit_current_item(
+        self, emit: Callable[[QListWidgetItem], None]
+    ) -> None:
         """ Emit the given signal with the current item if it exists, otherwise do nothing """
         item = self.currentItem()
         if item is not None:
-            signal.emit(item)
+            emit(item)
 
     def _move_current_row(self, offset: int) -> None:
         """ Move the current row by the given offset """
@@ -88,6 +93,13 @@ class DefaultListWidget(QListWidget):
         """ Handle key press events and trigger the corresponding actions """
         if event.key() == Qt.Key.Key_Escape:
             self.closeRequested.emit()
+            event.accept()
+            return
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and not self._enter_remapped
+        ):
+            self._emit_current_item(self.activateCurrentItem.emit)
             event.accept()
             return
 
@@ -158,7 +170,7 @@ class MenuUI:
         self.input_status_layout.setContentsMargins(0, 0, 0, 0)
         self.input_status_layout.setSpacing(0)
         self.status_bar_container = StatusBarContainer()
-        for index in range(2):
+        for i in range(2):
             # Avoid setting seperator for the first block
             if index:
                 add_layout_separator(self.input_status_layout)
@@ -192,7 +204,7 @@ class MenuUI:
                 setattr(status, attribute, indicator)
                 block_layout.addWidget(indicator)
 
-            setattr(self.status_bar_container, f"fb{index}", status)
+            setattr(self.status_bar_container, f"fb{i}", status)
             self.input_status_layout.addWidget(block, 1)
 
         layout.addWidget(self.input_status_bar)
@@ -230,3 +242,16 @@ class MenuUI:
         """Update message bar text and immediately refresh the GUI """
         self.message_bar.setText(text)
         QApplication.processEvents()
+
+    def update_fb_status(self, fb_status: dict[int, str | bool | None]) -> None:
+        for fb_index, status in fb_status.items():
+            fb_widget = getattr(self.status_bar_container, f"fb{fb_index}", None)
+            if fb_widget is not None:
+                for index, (text, attribute, state) in enumerate((
+                    ("View", "view_label", status.view_state),
+                    ("MIDI", "midi_label", status.midi_state),
+                    ("Audio", "audio_label", status.audio_state),
+                )):
+                    indicator = getattr(fb_widget, attribute, None)
+                    if indicator is not None:
+                        indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[state]};")
