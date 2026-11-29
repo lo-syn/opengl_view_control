@@ -8,7 +8,7 @@ from handlers.midi import MidiHandler
 from handlers.osc import OscHandler
 from handlers.shader import ShaderHandler
 from handlers.framebuffer import FrameBufferHandler, KEY_PRESS_TO_FB_MAP
-from handlers.isf_parser import ISFHandler
+from handlers.isf_parser import ISFParser, ISFHandler
 
 from handlers.audio import (
     AudioHandler,
@@ -64,7 +64,9 @@ class DefaultMenu(QWidget):
         self.osc_handler = OscHandler()
         self.shader_handler = ShaderHandler(self.osc_handler)
         self.fb_handler = FrameBufferHandler(self.osc_handler)
+        self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
+
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
         self.audio_handler = None
@@ -86,7 +88,8 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.navigateRight.connect(self.navigate_right)
         self.ui.list_widget.load_to_fb0.connect(lambda item: self.number_key_pressed(item, 1))
         self.ui.list_widget.load_to_fb1.connect(lambda item: self.number_key_pressed(item, 2))
-        self.ui.list_widget.ctrl_fb1.connect(lambda:self.selection_key_pressed("Q"))
+        self.ui.list_widget.ctrl_fb0.connect(lambda:self.selection_key_pressed(0))
+        self.ui.list_widget.ctrl_fb1.connect(lambda:self.selection_key_pressed(1))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
 
@@ -184,17 +187,17 @@ class DefaultMenu(QWidget):
     def selection_key_pressed(self, key_letter: str):
         if self.current_page == "shaders":
             """ Handle selection key press for the current framebuffer """
-            fb = KEY_PRESS_TO_FB_MAP.get(key_letter)
+            fb = key_letter
             if fb is None:
                 return
-            if not self.fb_inputs.get(fb):
+            if not self.fb_handler.status.get(fb):
                 self.ui.update_message_bar(f"Fb{fb} is not initialized / has no inputs")
                 return
             if self.midi_handler is None:
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
             """ Set the destination mapping for MIDI and OSC handlers """
-            self.midi_handler.set_destination_mapping(self.fb_inputs[fb])
+            self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
             self.osc_handler.set_current_address(f"/fb{fb}")
 
 
@@ -204,40 +207,42 @@ class DefaultMenu(QWidget):
             shader_path = item.data(Qt.ItemDataRole.UserRole)
             if Path(shader_path).is_dir():
                 return
-            current_fb_status = self.fb_handler.status[KEY_PRESS_TO_FB_MAP[key_no]]
             shader = Path(shader_path).name
-
-            """ Check if the shader is an ISF shader and parse its metadata """
-            is_isf, _, isf_metadata = self.isf_handler.parse_file(shader_path)
-            self._isf_inputs = self.isf_handler.parse_input(isf_metadata)
-            self._fb_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = self._isf_inputs
-
-            """ Clear the secondary status layout before adding new parameter labels """
-            self.ui.clear_secondary_status_layout()
-            parameter_labels = []
-            if is_isf:
-                """ Generate parameter labels for ISF inputs """
-                for input_name, isf_input in self._isf_inputs.items():
-                    parameter_labels.append(isf_input.label or input_name)
-
-                self.ui.populate_secondary_status_layout(parameter_labels)
-                self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
-            else:
-                self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
             """ Update the framebuffer label with the load status """
             self.fb_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
             self.ui.update_fb_status(self.fb_handler.status)
 
+            """ If attempting to load the same shader, reset """
+            if not getattr(self.fb_handler, "status", {}).get(KEY_PRESS_TO_FB_MAP[key_no]):
+                if self.isf_handler.isf_inputs.get(KEY_PRESS_TO_FB_MAP[key_no]):
+                    del self.isf_handler.isf_inputs[KEY_PRESS_TO_FB_MAP[key_no]]
+                    self.ui.clear_secondary_status_layout()
+                    self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
+                    self.shader_handler.send_shader(shader_path, reset=True)
+                    return
+            """ Check if the shader is an ISF shader and parse its metadata """
+
+            is_isf, _, isf_metadata = self.isf_parser.parse_file(shader_path)
+            if is_isf:
+                isf_inputs = self.isf_parser.parse_input(isf_metadata)
+                self.isf_handler.isf_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = isf_inputs
+                parameter_labels = self.isf_handler.create_labels(KEY_PRESS_TO_FB_MAP[key_no])
+
+            """ Clear the secondary status layout before adding new parameter labels """
+            self.ui.clear_secondary_status_layout()
+
+            if is_isf:
+                self.ui.populate_secondary_status_layout(parameter_labels)
+                self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
+            else:
+                self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
             """ Sends the enable framebuffer command via OSC """
             self._current_fb = self.fb_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
+
             """ Sends the shader filepath via OSC """
-            if not self.fb_handler.status[KEY_PRESS_TO_FB_MAP[key_no]]:
-                self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
-                self.shader_handler.send_shader(shader_path, reset=True)
-            else:
-                self.shader_handler.send_shader(shader_path)
+            self.shader_handler.send_shader(shader_path)
 
     def set_midi_enabled(self, enabled: bool) -> bool:
         if enabled:
@@ -431,7 +436,7 @@ class DefaultMenu(QWidget):
                 self.status_labels[name].setText(current_setting.off_state_msg)
 
     def activate_item(self, item):
-        self._clear_message()
+        self.ui.clear_message_bar()
         name = item.data(Qt.ItemDataRole.UserRole)
         if Path(name).is_dir():
             self.browser_handler.toggle_directory(self.ui.list_widget, item)

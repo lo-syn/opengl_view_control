@@ -44,7 +44,7 @@ class ISFMetaData:
     vertex_shader: str | None = None
     fragment_shader: str | None = None
 
-class ISFHandler:
+class ISFParser:
     def __init__(self):
         self.json_pattern = re.compile(r"/\*\s*\{([\s\S]*?)\}\s*\*/")
         self.content = ""
@@ -53,7 +53,7 @@ class ISFHandler:
         self.credit = ""
         self.isfvsn = ""
 
-        logger.info("ISFHandler initialized")
+        logger.info("ISFParser initialized")
 
     def parse_file(self, file_path: str) -> tuple[bool, str|None, ISFMetaData|None]:
         """Parse an ISF shader file and return GLSL code and metadata."""
@@ -125,3 +125,17 @@ class ISFHandler:
                 raise ValueError("Input must have either a LABEL or NAME.")
 
         return processed_inputs
+
+class ISFHandler:
+    def __init__(self):
+        self.isf_inputs = {}
+        self.isfs = {}
+        logger.info("ISFHandler initialized")
+
+    def create_labels(self, fb: int):
+        # Create labels for a specific ISF dataset
+        inputs = self.isf_inputs.get(fb, {})
+        parameter_labels = []
+        for input_name, isf_input in inputs.items():
+            parameter_labels.append(isf_input.label or input_name)
+        return parameter_labels
