@@ -15,78 +15,21 @@ from handlers.audio import (
     AudioOutputRouter,
     BLUETOOTH_CAPTURE_SINK,
 )
-from schema import DefaultMenuItem, SettingsMenuItem, StatusBarContainer, StatusBarItem
+from menu_ui import MenuUI
+from schema import DefaultMenuItem, SettingsMenuItem, StatusBarItem
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtMultimedia import QMediaDevices
 from PyQt6.QtWidgets import (
     QApplication,
     QLabel,
     QHBoxLayout,
-    QVBoxLayout,
     QWidget,
-    QListWidget,
     QListWidgetItem,
 )
 
 logger = logging.getLogger(__name__)
-
-
-class DefaultListWidget(QListWidget):
-    # Create navigateable list widget
-    activateCurrentItem = pyqtSignal(QListWidgetItem)
-    navigateRight = pyqtSignal()
-    navigateLeft = pyqtSignal()
-    closeRequested = pyqtSignal()
-    keypress1 = pyqtSignal(QListWidgetItem)
-    keypress2 = pyqtSignal(QListWidgetItem)
-    keypress3 = pyqtSignal(QListWidgetItem)
-    keypressQ = pyqtSignal()
-
-    def keyPressEvent(self, event: QKeyEvent):
-         # Handle key events for activating items and navigating
-        if event.key() == Qt.Key.Key_Escape:
-            self.closeRequested.emit()
-            event.accept()
-            return
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            item = self.currentItem()
-            if item is not None:
-                self.activateCurrentItem.emit(item)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_1:
-            item = self.currentItem()
-            if item is not None:
-                self.keypress1.emit(item)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_2:
-            item = self.currentItem()
-            if item is not None:
-                self.keypress2.emit(item)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_3:
-            item = self.currentItem()
-            if item is not None:
-                self.keypress3.emit(item)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Q:
-            self.keypressQ.emit()
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Right:
-            self.navigateRight.emit()
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Left:
-            self.navigateLeft.emit()
-            event.accept()
-            return
-        super().keyPressEvent(event)
 
 
 class DefaultMenu(QWidget):
@@ -133,147 +76,23 @@ class DefaultMenu(QWidget):
         self.media_devices = QMediaDevices(self)
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
 
-        self.setWindowTitle("Default menu")
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-        )
-        # Change window size to match desired dimensions (e.g. 680x420)
-        self.setFixedSize(680, 420)
-        self.setStyleSheet(
-            "QWidget { background-color: #000; color: #fff; }"
-            "QListWidget { border: 0; }"
-            "QListWidget::item { padding: 0 6px; }"
-            "QListWidget::item:selected { background-color: #555; color: #fff; }"
-            "QListWidget QWidget { background-color: transparent; }"
-        )
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(4)
-
-        # Setup label for the title of the current menu
-        self.title = QLabel()
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setStyleSheet("color: #fff; font-size: 9pt;")
-        layout.addWidget(self.title)
-
-        self.status_bar = QWidget()
-        self.status_bar.setMinimumHeight(28)
-        self.status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
-        )
-        status_layout = QHBoxLayout(self.status_bar)
-        status_layout.setContentsMargins(0, 0, 0, 0)
-        status_layout.setSpacing(0)
-        self.fb_inputs = {0: None, 1: None, 2: None}
-        self.fb0_label = QLabel()
-        self.fb1_label = QLabel()
-        self.fb2_label = QLabel()
-        """ Add labels for framebuffer status """
-        for index, label in enumerate(
-            (self.fb0_label, self.fb1_label, self.fb2_label)
-        ):
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
-            separator = " border-right: 1px solid #555;" if index < 2 else ""
-            label.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
-            status_layout.addWidget(label, 1)
-        layout.addWidget(self.status_bar)
+        self.ui = MenuUI(self)
+        self.fb_inputs = {0: None, 1: None}
         self.update_framebuffer_status(self.framebuffer_handler)
-
-        self.input_status_bar = QWidget()
-        self.input_status_bar.setMinimumHeight(28)
-        self.input_status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
-        )
-        input_status_layout = QHBoxLayout(self.input_status_bar)
-        input_status_layout.setContentsMargins(0, 0, 0, 0)
-        input_status_layout.setSpacing(0)
-        self.input_status_labels = []
-        self.input_view_labels = []
-        self.input_midi_labels = []
-        self.input_audio_labels = []
-        self.status_bar_container = StatusBarContainer()
-        for index in range(3):
-            block = QWidget()
-            block.setObjectName("inputStatusBlock")
-            separator = "border-right: 1px solid #555;" if index < 2 else ""
-            block.setStyleSheet(f"QWidget#inputStatusBlock {{ {separator} }}")
-            block_layout = QHBoxLayout(block)
-            block_layout.setContentsMargins(0, 0, 0, 0)
-            block_layout.setSpacing(0)
-
-            label = QLabel("Status")
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
-            label.setStyleSheet("QLabel { padding: 4px 6px; }")
-            block_layout.addWidget(label, 1)
-            self.input_status_labels.append(label)
-            #self.set_labels_enabled([label], [0,1,2], False)
-
-            setattr(self.status_bar_container, f"fb{index}", StatusBarItem(view_state=False, midi_state=False, audio_state=False))
-            for text, labels in (
-                ("View", self.input_view_labels),
-                ("MIDI", self.input_midi_labels),
-                ("Audio", self.input_audio_labels),
-            ):
-                indicator = QLabel(text)
-                if text == "View":
-                    setattr(getattr(self.status_bar_container,f"fb{index}"), "view_label", indicator)
-                elif text == "MIDI":
-                    setattr(getattr(self.status_bar_container,f"fb{index}"), "midi_label", indicator)
-                elif text == "Audio":
-                    setattr(getattr(self.status_bar_container,f"fb{index}"), "audio_label", indicator)  
-
-                block_layout.addWidget(indicator)
-                labels.append(indicator)
-        
-            input_status_layout.addWidget(block, 1)
-        layout.addWidget(self.input_status_bar)
-
-        self.secondary_status_bar = QWidget()
-        self.secondary_status_bar.setMinimumHeight(28)
-        self.secondary_status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
-        )
-        self.secondary_status_layout = QHBoxLayout(self.secondary_status_bar)
-        self.secondary_status_layout.setContentsMargins(0, 0, 0, 0)
-        self.secondary_status_layout.setSpacing(0)
-        layout.addWidget(self.secondary_status_bar)
-
-        self.list_widget = DefaultListWidget()
-        self.list_widget.setSpacing(3)
 
         # Connect actions to functions
         self.status_labels: dict[str, QLabel] = {}
         self.shader_status_labels: dict[tuple[str, str], QLabel] = {}
-        self.list_widget.activateCurrentItem.connect(self.activate_item)
-        self.list_widget.currentRowChanged.connect(self.update_selected_row)
+        self.ui.list_widget.activateCurrentItem.connect(self.activate_item)
+        self.ui.list_widget.currentRowChanged.connect(self.update_selected_row)
 
-        self.list_widget.navigateRight.connect(self.navigate_right)
-        self.list_widget.keypress1.connect(lambda item: self.number_key_pressed(item, 1))
-        self.list_widget.keypress2.connect(lambda item: self.number_key_pressed(item, 2))
-        self.list_widget.keypress3.connect(lambda item: self.number_key_pressed(item, 3))
-        self.list_widget.keypressQ.connect(lambda:self.selection_key_pressed("Q"))
-        self.list_widget.navigateLeft.connect(self.navigate_left)
-        self.list_widget.closeRequested.connect(self.close)
-
-        layout.addWidget(self.list_widget)
-
-        # Create message bar
-        self.message_bar = QLabel()
-        self.message_bar.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.message_bar.setWordWrap(True)
-        self.message_bar.setMinimumHeight(28)
-        self.message_bar.setStyleSheet(
-            "QLabel { background-color: #222; color: #fff; padding: 4px 6px; }"
-        )
-        layout.addWidget(self.message_bar)
+        self.ui.list_widget.navigateRight.connect(self.navigate_right)
+        self.ui.list_widget.keypress1.connect(lambda item: self.number_key_pressed(item, 1))
+        self.ui.list_widget.keypress2.connect(lambda item: self.number_key_pressed(item, 2))
+        #self.ui.list_widget.keypress3.connect(lambda item: self.number_key_pressed(item, 3))
+        self.ui.list_widget.keypressQ.connect(lambda:self.selection_key_pressed("Q"))
+        self.ui.list_widget.navigateLeft.connect(self.navigate_left)
+        self.ui.list_widget.closeRequested.connect(self.close)
 
         self.current_page = "shaders"
         self.midi_handler = None
@@ -293,48 +112,48 @@ class DefaultMenu(QWidget):
 
     def update_selected_row(self, selected_row: int):
         self.clear_message()
-        for row_index in range(self.list_widget.count()):
-            row = self.list_widget.itemWidget(self.list_widget.item(row_index))
+        for row_index in range(self.ui.list_widget.count()):
+            row = self.ui.list_widget.itemWidget(self.ui.list_widget.item(row_index))
             if row is not None:
                 background = "#555" if row_index == selected_row else "transparent"
                 row.setStyleSheet(f"background-color: {background};")
 
     def show_shaders(self):
         self.clear_message()
-        # Show shader menu
+        """ Show shader menu """
         self.current_page = "shaders"
-        self.title.setText("SHADER")
-        self.list_widget.clear()
+        self.ui.title.setText("SHADER")
+        self.ui.list_widget.clear()
 
-        # Browser handler and filter, specifically for shaders
+        """ Browser handler and filter, specifically for shaders """
         self.browser_handler = BrowserHandler(self.default_shader_dir, self.shader_browser_filter)
         
         self.shader_status_labels.clear()
-        self.browser_handler.populate(self.list_widget)
+        self.browser_handler.populate(self.ui.list_widget)
 
-        self.list_widget.setCurrentRow(0)
+        self.ui.list_widget.setCurrentRow(0)
 
     def show_settings(self):
         self.clear_message()
         # Show settings menu
         self.current_page = "settings"
-        self.title.setText("SETTINGS")
-        self.list_widget.clear()
+        self.ui.title.setText("SETTINGS")
+        self.ui.list_widget.clear()
         self._populate_menu(self.settings)
-        self.list_widget.setCurrentRow(0)
+        self.ui.list_widget.setCurrentRow(0)
 
     def show_browser(self):
         #TODO: not working
         self.clear_message()
         # Show browser menu
         self.current_page = "browser"
-        self.title.setText("BROWSER")
+        self.ui.title.setText("BROWSER")
         try:
-            self.browser_handler.populate(self.list_widget)
+            self.browser_handler.populate(self.ui.list_widget)
         except OSError as error:
             self._update_message(f"Could not read browser directory: {error}")
             return
-        self.list_widget.setCurrentRow(0)
+        self.ui.list_widget.setCurrentRow(0)
 
     def _populate_menu(
         self,
@@ -345,10 +164,10 @@ class DefaultMenu(QWidget):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, name)
             row = self._create_settings_row(name, menu_item)
-            self.list_widget.insertItem(insertion_row, item)
+            self.ui.list_widget.insertItem(insertion_row, item)
             insertion_row += 1
             item.setSizeHint(row.sizeHint())
-            self.list_widget.setItemWidget(item, row)
+            self.ui.list_widget.setItemWidget(item, row)
 
     def navigate_right(self):
         if self.current_page == "shaders":
@@ -394,8 +213,8 @@ class DefaultMenu(QWidget):
             self.fb_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = self.isf_inputs
 
             """ Clear the secondary status layout before adding new parameter labels """
-            while self.secondary_status_layout.count():
-                item = self.secondary_status_layout.takeAt(0)
+            while self.ui.secondary_status_layout.count():
+                item = self.ui.secondary_status_layout.takeAt(0)
                 if item.widget():
                     item.widget().deleteLater()
 
@@ -414,14 +233,14 @@ class DefaultMenu(QWidget):
                     )
                     separator = " border-right: 1px solid #555;" if index < 2 else ""
                     label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
-                    self.secondary_status_layout.addWidget(label_widget, 1)
+                    self.ui.secondary_status_layout.addWidget(label_widget, 1)
 
                 self._update_message(f"Loaded ISF shader: {isf_metadata.name or shader}")
             else:
 
                 self._update_message(f"Loaded non-ISF shader: {shader}")
 
-            label = getattr(self, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
+            label = getattr(self.ui, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
             """ Update the framebuffer label with the load status """
             is_loaded = self.framebuffer_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
             label.setText(f"fb{KEY_PRESS_TO_FB_MAP[key_no]}: {is_loaded}")
@@ -437,12 +256,11 @@ class DefaultMenu(QWidget):
 
 
     def clear_message(self):
-        self.message_bar.clear()
+        self.ui.message_bar.clear()
 
     def update_framebuffer_status(self, framebuffer_handler: FrameBufferHandler):
-        self.fb0_label.setText(f"fb0: {framebuffer_handler.framebuffer_status[0]}")
-        self.fb1_label.setText(f"fb1: {framebuffer_handler.framebuffer_status[1]}")
-        self.fb2_label.setText(f"fb2: {framebuffer_handler.framebuffer_status[2]}")
+        self.ui.fb0_label.setText(f"fb0: {framebuffer_handler.framebuffer_status[0]}")
+        self.ui.fb1_label.setText(f"fb1: {framebuffer_handler.framebuffer_status[1]}")
 
     def set_midi_enabled(self, enabled: bool) -> bool:
         if enabled:
@@ -574,7 +392,7 @@ class DefaultMenu(QWidget):
 
     def _update_message(self, text: str) -> None:
         """Update message bar text and immediately refresh the GUI """
-        self.message_bar.setText(text)
+        self.ui.message_bar.setText(text)
         QApplication.processEvents()
 
     def _create_settings_row(
@@ -644,7 +462,7 @@ class DefaultMenu(QWidget):
         self.clear_message()
         name = item.data(Qt.ItemDataRole.UserRole)
         if Path(name).is_dir():
-            self.browser_handler.toggle_directory(self.list_widget, item)
+            self.browser_handler.toggle_directory(self.ui.list_widget, item)
             return
 
         if self.current_page == "settings":
@@ -655,7 +473,7 @@ class DefaultMenu(QWidget):
             return
         if self.current_page == "browser":
             try:
-                self.browser_handler.toggle_directory(self.list_widget, item)
+                self.browser_handler.toggle_directory(self.ui.list_widget, item)
             except OSError as error:
                 self._update_message(f"Could not read directory: {error}")
             return
