@@ -146,10 +146,9 @@ class MenuUI:
         status_layout = QHBoxLayout(self.status_bar)
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(0)
-        self.fb0_label = QLabel()
-        self.fb1_label = QLabel()
+        self.fb_labels = {0: QLabel(), 1: QLabel()}
         for index, label in enumerate(
-            (self.fb0_label, self.fb1_label)
+            (self.fb_labels[0], self.fb_labels[1])
         ):
             if index:
                 add_layout_separator(status_layout)
@@ -172,7 +171,7 @@ class MenuUI:
         self.status_bar_container = StatusBarContainer()
         for i in range(2):
             # Avoid setting seperator for the first block
-            if index:
+            if i:
                 add_layout_separator(self.input_status_layout)
 
             block = QWidget()
@@ -243,15 +242,23 @@ class MenuUI:
         self.message_bar.setText(text)
         QApplication.processEvents()
 
-    def update_fb_status(self, fb_status: dict[int, str | bool | None]) -> None:
-        for fb_index, status in fb_status.items():
-            fb_widget = getattr(self.status_bar_container, f"fb{fb_index}", None)
-            if fb_widget is not None:
-                for index, (text, attribute, state) in enumerate((
-                    ("View", "view_label", status.view_state),
-                    ("MIDI", "midi_label", status.midi_state),
-                    ("Audio", "audio_label", status.audio_state),
-                )):
-                    indicator = getattr(fb_widget, attribute, None)
-                    if indicator is not None:
-                        indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[state]};")
+    def update_fb_status(self, fb_labels: dict[int, str | bool | None]) -> None:
+        for fb_index, status in fb_labels.items():
+            self.fb_labels[fb_index].setText(str(status))
+
+    def clear_secondary_status_layout(self):
+        while self.secondary_status_layout.count():
+            item = self.secondary_status_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def populate_secondary_status_layout(self, labels: list[str]):
+        self.clear_secondary_status_layout()
+        for index, label in enumerate(labels):
+            label_widget = QLabel(label)
+            label_widget.setAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
+            separator = " border-right: 1px solid #555;" if index < len(labels) - 1 else ""
+            label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
+            self.secondary_status_layout.addWidget(label_widget, 1)

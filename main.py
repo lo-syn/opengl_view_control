@@ -66,6 +66,7 @@ class DefaultMenu(QWidget):
         self.fb_handler = FrameBufferHandler(self.osc_handler)
         self.isf_handler = ISFHandler()
         self._current_fb = None
+        self._fb_inputs = {0: None, 1: None}
         self.audio_handler = None
 
         # Audio mode state: 0=disabled, 1=audio_file
@@ -203,45 +204,31 @@ class DefaultMenu(QWidget):
             shader_path = item.data(Qt.ItemDataRole.UserRole)
             if Path(shader_path).is_dir():
                 return
-            current_fb_status = self.framebuffer_handler.framebuffer_status[KEY_PRESS_TO_FB_MAP[key_no]]
+            current_fb_status = self.fb_handler.status[KEY_PRESS_TO_FB_MAP[key_no]]
             shader = Path(shader_path).name
 
             """ Check if the shader is an ISF shader and parse its metadata """
             is_isf, _, isf_metadata = self.isf_handler.parse_file(shader_path)
-            self.isf_inputs = self.isf_handler.parse_input(isf_metadata)
-            self.fb_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = self.isf_inputs
+            self._isf_inputs = self.isf_handler.parse_input(isf_metadata)
+            self._fb_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = self._isf_inputs
 
             """ Clear the secondary status layout before adding new parameter labels """
-            while self.ui.secondary_status_layout.count():
-                item = self.ui.secondary_status_layout.takeAt(0)
-                if item.widget():
-                    item.widget().deleteLater()
+            self.ui.clear_secondary_status_layout()
 
             parameter_labels = []
             if is_isf:
                 """ Generate parameter labels for ISF inputs """
-                for input_name, isf_input in self.isf_inputs.items():
+                for input_name, isf_input in self._isf_inputs.items():
                     parameter_labels.append(isf_input.label or input_name)
 
-                for index, label in enumerate(
-                    parameter_labels
-                ):
-                    label_widget = QLabel(label)
-                    label_widget.setAlignment(
-                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                    )
-                    separator = " border-right: 1px solid #555;" if index < 2 else ""
-                    label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
-                    self.ui.secondary_status_layout.addWidget(label_widget, 1)
-
+                self.ui.populate_secondary_status_layout(parameter_labels)
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
             else:
-
                 self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
             label = getattr(self.ui, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
             """ Update the framebuffer label with the load status """
-            is_loaded = self.framebuffer_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
+            is_loaded = self.fb_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
             label.setText(f"fb{KEY_PRESS_TO_FB_MAP[key_no]}: {is_loaded}")
 
             """ Sends the enable framebuffer command via OSC """

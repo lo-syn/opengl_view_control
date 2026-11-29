@@ -26,7 +26,7 @@ class FrameBufferHandler:
 
 
     def load_to_fb(self, fb: int, name: str | None) -> str|None:
-        # Implement the logic to load to the specified framebuffer
+        """ Implement the logic to load to the specified framebuffer """
         for fb_name in ["fb0", "fb1"]:
             fb_index = int(fb_name[-1])
             current_name = self.status[fb_index]
