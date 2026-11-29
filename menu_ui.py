@@ -1,6 +1,7 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtWidgets import QApplication
 
 from schema import StatusBarContainer, StatusBarItem
 
@@ -199,6 +200,14 @@ class MenuUI:
         self.message_bar.setWordWrap(True)
         self.message_bar.setMinimumHeight(28)
         self.message_bar.setStyleSheet(
-            "QLabel { background-color: #222; color: #fff; padding: 4px 6px; }"
+            f"QLabel {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; padding: 4px 6px; }}"
         )
         layout.addWidget(self.message_bar)
+
+    def clear_message_bar(self):
+        self.message_bar.clear()
+
+    def update_message_bar(self, text: str) -> None:
+        """Update message bar text and immediately refresh the GUI """
+        self.message_bar.setText(text)
+        QApplication.processEvents()

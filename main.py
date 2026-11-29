@@ -111,7 +111,7 @@ class DefaultMenu(QWidget):
             )
 
     def update_selected_row(self, selected_row: int):
-        self.clear_message()
+        self.ui.clear_message_bar()
         for row_index in range(self.ui.list_widget.count()):
             row = self.ui.list_widget.itemWidget(self.ui.list_widget.item(row_index))
             if row is not None:
@@ -119,7 +119,7 @@ class DefaultMenu(QWidget):
                 row.setStyleSheet(f"background-color: {background};")
 
     def show_shaders(self):
-        self.clear_message()
+        self.ui.clear_message_bar()
         """ Show shader menu """
         self.current_page = "shaders"
         self.ui.title.setText("SHADER")
@@ -134,7 +134,7 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.setCurrentRow(0)
 
     def show_settings(self):
-        self.clear_message()
+        self.ui.clear_message_bar()
         # Show settings menu
         self.current_page = "settings"
         self.ui.title.setText("SETTINGS")
@@ -144,14 +144,15 @@ class DefaultMenu(QWidget):
 
     def show_browser(self):
         #TODO: not working
-        self.clear_message()
+        self.ui.clear_message_bar()
         # Show browser menu
         self.current_page = "browser"
         self.ui.title.setText("BROWSER")
         try:
             self.browser_handler.populate(self.ui.list_widget)
         except OSError as error:
-            self._update_message(f"Could not read browser directory: {error}")
+            self.ui.clear_message_bar()
+            self.ui.update_message_bar(f"Could not read browser directory: {error}")
             return
         self.ui.list_widget.setCurrentRow(0)
 
@@ -188,10 +189,10 @@ class DefaultMenu(QWidget):
             if fb is None:
                 return
             if not self.fb_inputs.get(fb):
-                self._update_message(f"Fb{fb} is not initialized / has no inputs")
+                self.ui.update_message_bar(f"Fb{fb} is not initialized / has no inputs")
                 return
             if self.midi_handler is None:
-                self._update_message("MIDI handler is not initialized")
+                self.ui.update_message_bar("MIDI handler is not initialized")
                 return
             """ Set the destination mapping for MIDI and OSC handlers """
             self.midi_handler.set_destination_mapping(self.fb_inputs[fb])
@@ -235,10 +236,10 @@ class DefaultMenu(QWidget):
                     label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
                     self.ui.secondary_status_layout.addWidget(label_widget, 1)
 
-                self._update_message(f"Loaded ISF shader: {isf_metadata.name or shader}")
+                self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
             else:
 
-                self._update_message(f"Loaded non-ISF shader: {shader}")
+                self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
             label = getattr(self.ui, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
             """ Update the framebuffer label with the load status """
@@ -249,14 +250,11 @@ class DefaultMenu(QWidget):
             self._current_fb = self.framebuffer_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
             """ Sends the shader filepath via OSC """
             if not is_loaded:
-                self._update_message(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
+                self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
                 self.shader_handler.send_shader(shader_path, reset=True)
             else:
                 self.shader_handler.send_shader(shader_path)
 
-
-    def clear_message(self):
-        self.ui.message_bar.clear()
 
     def update_framebuffer_status(self, framebuffer_handler: FrameBufferHandler):
         self.ui.fb0_label.setText(f"fb0: {framebuffer_handler.framebuffer_status[0]}")
@@ -271,7 +269,7 @@ class DefaultMenu(QWidget):
                 midi_handler.open_midi_input()
             except Exception as error:
                 self.status_labels["enable_midi"].setText("disabled")
-                self._update_message(str(error))
+                self.ui.update_message_bar(str(error))
                 return False
 
             self.midi_handler = midi_handler
@@ -312,7 +310,7 @@ class DefaultMenu(QWidget):
                     self.file_audio_handler = AudioHandler(self.osc_handler)
                     self.file_audio_handler.set_output_router(self.output_router)
                 self.file_audio_handler.play()
-                self._update_message(f"Playing audio file: {self.file_audio_handler.active_audio_file}")
+                self.ui.update_message_bar(f"Playing audio file: {self.file_audio_handler.active_audio_file}")
                 return True
             
             # audio_mode == 0
@@ -323,7 +321,7 @@ class DefaultMenu(QWidget):
             # Only catch setup errors, not connection errors
             self._stop_all_audio()
             self.audio_mode = 0
-            self._update_message(f"Could not enable audio: {error}")
+            self.ui.update_message_bar(f"Could not enable audio: {error}")
             return False
 
     def _apply_audio_output(self) -> None:
@@ -337,7 +335,7 @@ class DefaultMenu(QWidget):
         self.settings["enable_audio_output"].state = False
         if self.current_page == "settings" and "enable_audio_output" in self.status_labels:
             self.status_labels["enable_audio_output"].setText("disabled")
-        self._update_message(f"Unable to connect to {name}")
+        self.ui.update_message_bar(f"Unable to connect to {name}")
 
     def _audio_outputs_changed(self) -> None:
         device = self.output_router.device
@@ -390,11 +388,6 @@ class DefaultMenu(QWidget):
             except Exception:
                 pass
 
-    def _update_message(self, text: str) -> None:
-        """Update message bar text and immediately refresh the GUI """
-        self.ui.message_bar.setText(text)
-        QApplication.processEvents()
-
     def _create_settings_row(
         self, name: str, menu_item: DefaultMenuItem
     ):
@@ -423,7 +416,7 @@ class DefaultMenu(QWidget):
 
     def _run_settings_option(self, name: str):
         if name not in self.settings.keys():
-            self._update_message("Attempting to run missing setting")
+            self.ui.update_message_bar("Attempting to run missing setting")
             return
         current_setting: SettingsMenuItem = self.settings[name]
         current_state = current_setting.state
@@ -459,7 +452,7 @@ class DefaultMenu(QWidget):
                 self.status_labels[name].setText(current_setting.off_state_msg)
 
     def activate_item(self, item):
-        self.clear_message()
+        self._clear_message()
         name = item.data(Qt.ItemDataRole.UserRole)
         if Path(name).is_dir():
             self.browser_handler.toggle_directory(self.ui.list_widget, item)
@@ -475,7 +468,7 @@ class DefaultMenu(QWidget):
             try:
                 self.browser_handler.toggle_directory(self.ui.list_widget, item)
             except OSError as error:
-                self._update_message(f"Could not read directory: {error}")
+                self.ui.update_message_bar(f"Could not read directory: {error}")
             return
 
     def keyPressEvent(self, event: QKeyEvent):
