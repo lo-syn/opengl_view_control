@@ -124,8 +124,6 @@ class DefaultMenu(QWidget):
         self._current_fb = None
         self.isf_handler = ISFHandler()
         self.audio_handler = None
-        self.active_shader = "test"
-        self.active_shader_owner = None
 
         # Audio mode state: 0=disabled, 1=audio_file
         self.audio_mode = 0
@@ -255,7 +253,6 @@ class DefaultMenu(QWidget):
         self.shader_status_labels.clear()
         self.browser_handler.populate(self.list_widget)
 
-        self.active_shader_pack = None
         self.list_widget.setCurrentRow(0)
 
     def show_settings(self):
@@ -308,30 +305,36 @@ class DefaultMenu(QWidget):
 
     def selection_key_pressed(self, key_letter: str):
         if self.current_page == "shaders":
+            """ Handle selection key press for the current framebuffer """
             fb = KEY_PRESS_TO_FB_MAP.get(key_letter)
             if fb is None:
                 return
             if not self.fb_inputs.get(fb):
+                self._update_message(f"Fb{fb} is not initialized / has no inputs")
                 return
-            
+            if self.midi_handler is None:
+                self._update_message("MIDI handler is not initialized")
+                return
+            """ Set the destination mapping for MIDI and OSC handlers """
             self.midi_handler.set_destination_mapping(self.fb_inputs[fb])
             self.osc_handler.set_current_address(f"/fb{fb}")
 
 
     def number_key_pressed(self, item: QListWidgetItem, key_no: int):
         if self.current_page == "shaders":
-            # Sets the shader to the specified framebuffer
+            """ Sets the shader to the specified framebuffer """
             shader_path = item.data(Qt.ItemDataRole.UserRole)
             if Path(shader_path).is_dir():
                 return
+            current_fb_status = self.framebuffer_handler.framebuffer_status[KEY_PRESS_TO_FB_MAP[key_no]]
             shader = Path(shader_path).name
 
-            # Check if the shader is an ISF shader and parse its metadata
+            """ Check if the shader is an ISF shader and parse its metadata """
             is_isf, _, isf_metadata = self.isf_handler.parse_file(shader_path)
             self.isf_inputs = self.isf_handler.parse_input(isf_metadata)
             self.fb_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = self.isf_inputs
 
-            # Clear the secondary status layout before adding new parameter labels
+            """ Clear the secondary status layout before adding new parameter labels """
             while self.secondary_status_layout.count():
                 item = self.secondary_status_layout.takeAt(0)
                 if item.widget():
@@ -339,9 +342,10 @@ class DefaultMenu(QWidget):
 
             parameter_labels = []
             if is_isf:
+                """ Generate parameter labels for ISF inputs """
                 for input_name, isf_input in self.isf_inputs.items():
                     parameter_labels.append(isf_input.label or input_name)
- 
+
                 for index, label in enumerate(
                     parameter_labels
                 ):
@@ -359,14 +363,15 @@ class DefaultMenu(QWidget):
                 self._update_message(f"Loaded non-ISF shader: {shader}")
 
             label = getattr(self, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
-
+            """ Update the framebuffer label with the load status """
             is_loaded = self.framebuffer_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
             label.setText(f"fb{KEY_PRESS_TO_FB_MAP[key_no]}: {is_loaded}")
 
-            # Sends the enable framebuffer command via OSC
+            """ Sends the enable framebuffer command via OSC """
             self._current_fb = self.framebuffer_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
-            # Sends the shader filepath via OSC
+            """ Sends the shader filepath via OSC """
             if not is_loaded:
+                self._update_message(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
                 self.shader_handler.send_shader(shader_path, reset=True)
             else:
                 self.shader_handler.send_shader(shader_path)

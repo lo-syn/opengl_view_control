@@ -11,10 +11,10 @@ KEY_PRESS_TO_FB_MAP = {
 }
 
 FRAME_BUFFER_STATE = {
-    0: "<empty>",
-    1: "<empty>",
-    2: "<empty>",
-    None: "<empty>"
+    0: None,
+    1: None,
+    2: None,
+    None: None
 }
 
 class FrameBufferHandler:
