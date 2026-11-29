@@ -76,7 +76,7 @@ class DefaultMenu(QWidget):
         self.media_devices = QMediaDevices(self)
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
 
-        self.ui = MenuUI(self)
+        self.ui = MenuUI(self, self.app_settings["key_mapping"])
         self.fb_inputs = {0: None, 1: None}
         self.update_framebuffer_status(self.framebuffer_handler)
 
@@ -87,10 +87,10 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.currentRowChanged.connect(self.update_selected_row)
 
         self.ui.list_widget.navigateRight.connect(self.navigate_right)
-        self.ui.list_widget.keypress1.connect(lambda item: self.number_key_pressed(item, 1))
-        self.ui.list_widget.keypress2.connect(lambda item: self.number_key_pressed(item, 2))
+        self.ui.list_widget.load_to_fb0.connect(lambda item: self.number_key_pressed(item, 1))
+        self.ui.list_widget.load_to_fb1.connect(lambda item: self.number_key_pressed(item, 2))
         #self.ui.list_widget.keypress3.connect(lambda item: self.number_key_pressed(item, 3))
-        self.ui.list_widget.keypressQ.connect(lambda:self.selection_key_pressed("Q"))
+        self.ui.list_widget.ctrl_fb1.connect(lambda:self.selection_key_pressed("Q"))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
 

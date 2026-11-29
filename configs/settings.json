@@ -1,14 +1,14 @@
 {
     "key_mapping": {
-        // Custom key mappings for the application, USB numpad
-        "LOAD_TO_FB0": "Qt.Key.Key_Minus",
-        "LOAD_TO_FB1": "Qt.Key.Key_Plus",
-        "CTRL_FB0": "Qt.Key.Key_Asterisk",
-        "CTRL_FB1": "Qt.Key.Key_PageUp",
-        "RIGHT": "Qt.Key.Key_Insert",
-        "LEFT": "Qt.Key.Key_Left",
-        "UP": "Qt.Key.Key_Down",
-        "DOWN": "Qt.Key.Key_End"
+        "LOAD_TO_FB0": "Key_Minus",
+        "LOAD_TO_FB1": "Key_Plus",
+        "CTRL_FB0": "Key_Asterisk",
+        "CTRL_FB1": "Key_PageUp",
+        "RIGHT": "Key_Insert",
+        "LEFT": "Key_Left",
+        "UP": "Key_Down",
+        "DOWN": "Key_End",
+        "ENTER": "Key_Enter"
 
     },
     "shaders": {

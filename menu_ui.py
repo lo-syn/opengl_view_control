@@ -1,14 +1,11 @@
+from collections.abc import Callable, Mapping
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
 from schema import StatusBarContainer, StatusBarItem
-
-#TODO: Add remapping of keys events to signals in settings.json
-# for example, "keypress1": Qt.Key.Key_1, "keypress2": Qt.Key.Key_2, "keypress3": Qt.Key.Key_3, "keypressQ": Qt.Key.Key_Q
-# and an additional dict for labelling keys more clearly
-# for example: rightButton: "keypress1"
 
 COLOUR_SCHEME = {
     None: "#484848",
@@ -25,64 +22,81 @@ def add_layout_separator(layout: QHBoxLayout) -> None:
 
 
 class DefaultListWidget(QListWidget):
-    """ Create navigateable list widget """
     activateCurrentItem = pyqtSignal(QListWidgetItem)
     navigateRight = pyqtSignal()
     navigateLeft = pyqtSignal()
     closeRequested = pyqtSignal()
-    keypress1 = pyqtSignal(QListWidgetItem)
-    keypress2 = pyqtSignal(QListWidgetItem)
-    #keypress3 = pyqtSignal(QListWidgetItem)
-    keypressQ = pyqtSignal()
+    ctrl_fb0 = pyqtSignal()
+    ctrl_fb1 = pyqtSignal()
+    load_to_fb0 = pyqtSignal(QListWidgetItem)
+    load_to_fb1 = pyqtSignal(QListWidgetItem)
+
+    def __init__(self, key_mapping: Mapping[str, str]):
+        super().__init__()
+        handlers: dict[str, Callable[[], None]] = {
+            "LOAD_TO_FB0": lambda: self._emit_current_item(self.load_to_fb0),
+            "LOAD_TO_FB1": lambda: self._emit_current_item(self.load_to_fb1),
+            "CTRL_FB0": self.ctrl_fb0.emit,
+            "CTRL_FB1": self.ctrl_fb1.emit,
+            "RIGHT": self.navigateRight.emit,
+            "LEFT": self.navigateLeft.emit,
+            "UP": lambda: self._move_current_row(-1),
+            "DOWN": lambda: self._move_current_row(1),
+            "ENTER": lambda: self._emit_current_item(self.activateCurrentItem),
+        }
+        reserved_keys = {
+            Qt.Key.Key_Escape.value,
+        }
+        self._key_actions: dict[int, Callable[[], None]] = {}
+
+        for action, key_name in key_mapping.items():
+            try:
+                key_value = Qt.Key[key_name].value
+                handler = handlers[action]
+            except KeyError as error:
+                raise ValueError(
+                    f"Invalid key mapping: {action!r} -> {key_name!r}"
+                ) from error
+
+            if key_value in reserved_keys:
+                raise ValueError(
+                    f"{key_name!r} is reserved for Escape/Enter handling"
+                )
+            if key_value in self._key_actions:
+                raise ValueError(f"{key_name!r} is mapped to more than one action")
+
+            self._key_actions[key_value] = handler
+
+    def _emit_current_item(self, signal) -> None:
+        """ Emit the given signal with the current item if it exists, otherwise do nothing """
+        item = self.currentItem()
+        if item is not None:
+            signal.emit(item)
+
+    def _move_current_row(self, offset: int) -> None:
+        """ Move the current row by the given offset """
+        if self.count():
+            row = self.currentRow()
+            self.setCurrentRow(max(0, min(self.count() - 1, row + offset)))
 
     def keyPressEvent(self, event: QKeyEvent):
-         # Handle key events for activating items and navigating
+        """ Handle key press events and trigger the corresponding actions """
         if event.key() == Qt.Key.Key_Escape:
             self.closeRequested.emit()
             event.accept()
             return
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            item = self.currentItem()
-            if item is not None:
-                self.activateCurrentItem.emit(item)
+
+        handler = self._key_actions.get(event.key())
+        if handler is not None:
+            handler()
             event.accept()
             return
-        if event.key() == Qt.Key.Key_1:
-            item = self.currentItem()
-            if item is not None:
-                self.keypress1.emit(item)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_2:
-            item = self.currentItem()
-            if item is not None:
-                self.keypress2.emit(item)
-            event.accept()
-            return
-        
-        #if event.key() == Qt.Key.Key_3:
-        #    item = self.currentItem()
-        #    if item is not None:
-        #        self.keypress3.emit(item)
-        #    event.accept()
-        #    return
-        if event.key() == Qt.Key.Key_Q:
-            self.keypressQ.emit()
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Right:
-            self.navigateRight.emit()
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Left:
-            self.navigateLeft.emit()
-            event.accept()
-            return
+
         super().keyPressEvent(event)
 
 
 class MenuUI:
-    def __init__(self, window: QWidget):
+    def __init__(self, window: QWidget, key_mapping: Mapping[str, str]):
         window.setWindowTitle("Default menu")
         window.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -189,7 +203,7 @@ class MenuUI:
         self.secondary_status_layout.setSpacing(0)
         layout.addWidget(self.secondary_status_bar)
 
-        self.list_widget = DefaultListWidget()
+        self.list_widget = DefaultListWidget(key_mapping)
         self.list_widget.setSpacing(3)
         layout.addWidget(self.list_widget)
 
