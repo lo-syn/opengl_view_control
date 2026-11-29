@@ -10,10 +10,18 @@ from schema import StatusBarContainer, StatusBarItem
 # for example: rightButton: "keypress1"
 
 COLOUR_SCHEME = {
-    None: "#222",
-    True: "green",
-    False: "red",
+    None: "#484848",
+    True: "#5ba872",
+    False: "#c95b5b",
 }
+
+
+def add_layout_separator(layout: QHBoxLayout) -> None:
+    separator = QWidget()
+    separator.setFixedWidth(4)
+    separator.setStyleSheet("background-color: #000;")
+    layout.addWidget(separator)
+
 
 class DefaultListWidget(QListWidget):
     """ Create navigateable list widget """
@@ -101,7 +109,7 @@ class MenuUI:
         self.status_bar = QWidget()
         self.status_bar.setMinimumHeight(28)
         self.status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
+            f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
         )
         status_layout = QHBoxLayout(self.status_bar)
         status_layout.setContentsMargins(0, 0, 0, 0)
@@ -111,11 +119,12 @@ class MenuUI:
         for index, label in enumerate(
             (self.fb0_label, self.fb1_label)
         ):
+            if index:
+                add_layout_separator(status_layout)
             label.setAlignment(
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             )
-            separator = " border-right: 1px solid #555;" if index < 1 else ""
-            label.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
+            label.setIndent(4)
             status_layout.addWidget(label, 1)
         layout.addWidget(self.status_bar)
 
@@ -123,21 +132,19 @@ class MenuUI:
         self.input_status_bar = QWidget()
         self.input_status_bar.setMinimumHeight(28)
         self.input_status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
+            f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
         )
-        input_status_layout = QHBoxLayout(self.input_status_bar)
-        input_status_layout.setContentsMargins(0, 0, 0, 0)
-        input_status_layout.setSpacing(0)
-        self.input_status_labels = []
-        self.input_view_labels = []
-        self.input_midi_labels = []
-        self.input_audio_labels = []
+        self.input_status_layout = QHBoxLayout(self.input_status_bar)
+        self.input_status_layout.setContentsMargins(0, 0, 0, 0)
+        self.input_status_layout.setSpacing(0)
         self.status_bar_container = StatusBarContainer()
         for index in range(2):
+            # Avoid setting seperator for the first block
+            if index:
+                add_layout_separator(self.input_status_layout)
+
             block = QWidget()
             block.setObjectName("inputStatusBlock")
-            separator = "border-right: 1px solid #555;" if index < 1 else ""
-            block.setStyleSheet(f"QWidget#inputStatusBlock {{ {separator} }}")
             block_layout = QHBoxLayout(block)
             block_layout.setContentsMargins(0, 0, 0, 0)
             block_layout.setSpacing(0)
@@ -147,38 +154,34 @@ class MenuUI:
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             )
             label.setStyleSheet("QLabel { padding: 4px 6px; }")
-            #block_layout.addWidget(label, 1)
-            self.input_status_labels.append(label)
 
-            status = StatusBarItem(view_state=False, midi_state=False, audio_state=False)
-            setattr(self.status_bar_container, f"fb{index}", status)
-            for text, labels, attribute in (
-                ("View", self.input_view_labels, "view_label"),
-                ("MIDI", self.input_midi_labels, "midi_label"),
-                ("Audio", self.input_audio_labels, "audio_label"),
-            ):
+            status = StatusBarItem(view_state=None, midi_state=False, audio_state=False)
+            for index, (text, attribute, state) in enumerate((
+                ("View", "view_label", status.view_state),
+                ("MIDI", "midi_label", status.midi_state),
+                ("Audio", "audio_label", status.audio_state),
+            )):
+                if index:
+                    add_layout_separator(block_layout)
                 indicator = QLabel(text)
                 indicator.setAlignment(
                     Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
                 )
-                if attribute == "view_label":
-                    indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[None]};")
-                elif attribute == "midi_label":
-                    indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[False]};")
-                elif attribute == "audio_label":
-                    indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[False]};")
-                
+                indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[state]};")
+
                 setattr(status, attribute, indicator)
                 block_layout.addWidget(indicator)
-                labels.append(indicator)
 
-            input_status_layout.addWidget(block, 1)
+            setattr(self.status_bar_container, f"fb{index}", status)
+            self.input_status_layout.addWidget(block, 1)
+
         layout.addWidget(self.input_status_bar)
 
+        """ Add secondary status bar; can be updated with misc parameters """
         self.secondary_status_bar = QWidget()
         self.secondary_status_bar.setMinimumHeight(28)
         self.secondary_status_bar.setStyleSheet(
-            "QWidget { background-color: #222; color: #fff; }"
+           f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
         )
         self.secondary_status_layout = QHBoxLayout(self.secondary_status_bar)
         self.secondary_status_layout.setContentsMargins(0, 0, 0, 0)

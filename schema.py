@@ -12,9 +12,9 @@ class DefaultMenuItem:
 
 @dataclass
 class StatusBarItem:
-    view_label: QLabel | None = False,
-    midi_label: QLabel | None = False,
-    audio_label: QLabel | None = False,
+    view_label: QLabel | None = None
+    midi_label: QLabel | None = None
+    audio_label: QLabel | None = None
     view_state: bool = False
     midi_state: bool = False
     audio_state: bool = False
@@ -23,7 +23,6 @@ class StatusBarItem:
 class StatusBarContainer:
     fb0: StatusBarItem | None = None
     fb1: StatusBarItem | None = None
-    fb2: StatusBarItem | None = None
 
 @dataclass
 class ShaderItem(DefaultMenuItem):
