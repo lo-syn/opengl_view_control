@@ -15,7 +15,7 @@ from handlers.audio import (
     AudioOutputRouter,
     BLUETOOTH_CAPTURE_SINK,
 )
-from schema import DefaultMenuItem, SettingsMenuItem
+from schema import DefaultMenuItem, SettingsMenuItem, StatusBarContainer, StatusBarItem
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeyEvent
@@ -170,7 +170,7 @@ class DefaultMenu(QWidget):
         self.fb0_label = QLabel()
         self.fb1_label = QLabel()
         self.fb2_label = QLabel()
-        # Add labels for framebuffer status
+        """ Add labels for framebuffer status """
         for index, label in enumerate(
             (self.fb0_label, self.fb1_label, self.fb2_label)
         ):
@@ -183,6 +183,56 @@ class DefaultMenu(QWidget):
         layout.addWidget(self.status_bar)
         self.update_framebuffer_status(self.framebuffer_handler)
 
+        self.input_status_bar = QWidget()
+        self.input_status_bar.setMinimumHeight(28)
+        self.input_status_bar.setStyleSheet(
+            "QWidget { background-color: #222; color: #fff; }"
+        )
+        input_status_layout = QHBoxLayout(self.input_status_bar)
+        input_status_layout.setContentsMargins(0, 0, 0, 0)
+        input_status_layout.setSpacing(0)
+        self.input_status_labels = []
+        self.input_view_labels = []
+        self.input_midi_labels = []
+        self.input_audio_labels = []
+        self.status_bar_container = StatusBarContainer()
+        for index in range(3):
+            block = QWidget()
+            block.setObjectName("inputStatusBlock")
+            separator = "border-right: 1px solid #555;" if index < 2 else ""
+            block.setStyleSheet(f"QWidget#inputStatusBlock {{ {separator} }}")
+            block_layout = QHBoxLayout(block)
+            block_layout.setContentsMargins(0, 0, 0, 0)
+            block_layout.setSpacing(0)
+
+            label = QLabel("Status")
+            label.setAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
+            label.setStyleSheet("QLabel { padding: 4px 6px; }")
+            block_layout.addWidget(label, 1)
+            self.input_status_labels.append(label)
+            #self.set_labels_enabled([label], [0,1,2], False)
+
+            setattr(self.status_bar_container, f"fb{index}", StatusBarItem(view_state=False, midi_state=False, audio_state=False))
+            for text, labels in (
+                ("View", self.input_view_labels),
+                ("MIDI", self.input_midi_labels),
+                ("Audio", self.input_audio_labels),
+            ):
+                indicator = QLabel(text)
+                if text == "View":
+                    setattr(getattr(self.status_bar_container,f"fb{index}"), "view_label", indicator)
+                elif text == "MIDI":
+                    setattr(getattr(self.status_bar_container,f"fb{index}"), "midi_label", indicator)
+                elif text == "Audio":
+                    setattr(getattr(self.status_bar_container,f"fb{index}"), "audio_label", indicator)  
+
+                block_layout.addWidget(indicator)
+                labels.append(indicator)
+        
+            input_status_layout.addWidget(block, 1)
+        layout.addWidget(self.input_status_bar)
 
         self.secondary_status_bar = QWidget()
         self.secondary_status_bar.setMinimumHeight(28)
@@ -231,6 +281,15 @@ class DefaultMenu(QWidget):
 
         # Show shader menu by default
         self.show_shaders()
+
+    @staticmethod
+    def set_labels_enabled(labels: StatusBarItem, idx: list[int]|int,enabled: bool) -> None:
+        background = "green" if enabled else "red"
+        idx = [idx] if isinstance(idx, int) else idx
+        for i in idx:
+            labels[i].setStyleSheet(
+                f"QLabel {{ background-color: {background}; color: black; padding: 4px 6px; }}"
+            )
 
     def update_selected_row(self, selected_row: int):
         self.clear_message()
