@@ -1,9 +1,11 @@
 from collections.abc import Callable, Mapping
+from pydoc import text
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
+from dataclasses import asdict
 
 from schema import StatusBarContainer, StatusBarItem
 
@@ -262,3 +264,14 @@ class MenuUI:
             separator = " border-right: 1px solid #555;" if index < len(labels) - 1 else ""
             label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
             self.secondary_status_layout.addWidget(label_widget, 1)
+
+    def redraw_status_labels(self):
+        """ Redraw the status labels """
+        status_labels = [self.status_bar_container.fb0, self.status_bar_container.fb1]
+        for label in status_labels:
+            view_state = label.view_state
+            midi_state = label.midi_state
+            audio_state = label.audio_state
+            label.view_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[view_state]};")
+            label.midi_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[midi_state]};")
+            label.audio_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[audio_state]};")

@@ -196,8 +196,26 @@ class DefaultMenu(QWidget):
             if self.midi_handler is None:
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
+
+            #TODO: How to handle this when control of second fb is selected
+            #TODO: how to disable midi mapping nicely
+            
             """ Set the destination mapping for MIDI and OSC handlers """
-            self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+            if current_status_label.midi_state is False:
+                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
+                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
+                setattr(current_status_label, "midi_state", True)
+                self.ui.update_message_bar(f"Controlling fb{fb}")
+            else:
+                setattr(current_status_label, "midi_state", False)
+                self.midi_handler.set_destination_mapping(reset=True)
+                self.ui.clear_message_bar()
+                self.ui.clear_secondary_status_layout()
+
+            self.ui.redraw_status_labels()
+
+            # Wont be needed in future
             self.osc_handler.set_current_address(f"/fb{fb}")
 
 
@@ -221,8 +239,8 @@ class DefaultMenu(QWidget):
                     self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
                     self.shader_handler.send_shader(shader_path, reset=True)
                     return
+                
             """ Check if the shader is an ISF shader and parse its metadata """
-
             is_isf, _, isf_metadata = self.isf_parser.parse_file(shader_path)
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
@@ -233,7 +251,6 @@ class DefaultMenu(QWidget):
             self.ui.clear_secondary_status_layout()
 
             if is_isf:
-                self.ui.populate_secondary_status_layout(parameter_labels)
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
             else:
                 self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")

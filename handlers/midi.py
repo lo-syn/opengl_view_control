@@ -39,7 +39,12 @@ class MidiHandler:
             self.midi_input.close()
             self.midi_input = None
 
-    def set_destination_mapping(self, destination_mapping: dict[str, Any]) -> None:
+    # this is very ugly but works
+    def set_destination_mapping(self, destination_mapping: dict[str, Any] = None, reset: bool = False) -> None:
+        if reset:
+            self.midi_map = {}
+            return
+
         midi_map = {}
         for idx, param in enumerate(destination_mapping.values()):
             if isinstance(param, ISFInput):
