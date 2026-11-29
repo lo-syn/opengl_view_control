@@ -32,7 +32,7 @@ class MidiHandler:
         if self.midi_input_name in midi_ports:
             self.midi_input = mido.open_input(self.midi_input_name)
         else:
-            raise ValueError(f"Invalid MIDI input name: '{self.midi_input_name}', Available device names are found below: {midi_ports}")
+            raise ValueError(f"Invalid MIDI input name: '{self.midi_input_name}', Available device names: {midi_ports}")
 
     def close_midi_input(self):
         if self.midi_input is not None:
