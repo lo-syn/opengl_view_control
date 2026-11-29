@@ -3,6 +3,9 @@ import re
 from pathlib import Path
 from typing import Any
 from dataclasses import dataclass
+import logging
+
+logger = logging.getLogger(__name__)
 
 # This file is heavily inspired by the parse used in https://github.com/jimcortez/pyvvisf/blob/main/src/pyvvisf/parser.py
 # Modified to fit with this application, but credit to jimcortez
@@ -49,6 +52,8 @@ class ISFHandler:
         self.description = ""
         self.credit = ""
         self.isfvsn = ""
+
+        logger.info("ISFHandler initialized")
 
     def parse_file(self, file_path: str) -> tuple[bool, str|None, ISFMetaData|None]:
         """Parse an ISF shader file and return GLSL code and metadata."""

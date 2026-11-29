@@ -1,5 +1,7 @@
+import logging
 from .osc import OSC_HOST, OSC_PORT, OscHandler, osc_message
 
+logger = logging.getLogger(__name__)
 
 KEY_PRESS_TO_FB_MAP = {
     1: 0, # If key 1 is pressed, load to framebuffer 0
@@ -21,6 +23,7 @@ class FrameBufferHandler:
     def __init__(self, osc_handler: OscHandler):
         self.framebuffer_status = FRAME_BUFFER_STATE.copy()
         self.osc_handler = osc_handler
+        logger.info(f"FrameBufferHandler initialized: {self.osc_handler.osc_host}:{self.osc_handler.osc_port}")
 
 
     def load_to_fb(self, fb: int, name: str | None) -> str|None:

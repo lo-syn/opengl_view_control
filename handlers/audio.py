@@ -57,6 +57,7 @@ class AudioOutputRouter:
         self.device: Optional[QAudioDevice] = None
         self.sink: Optional[QAudioSink] = None
         self.stream = None
+        logger.info("AudioOutputRouter initialized")
 
     def connect(self, device: QAudioDevice) -> bool:
         self.disconnect()

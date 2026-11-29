@@ -64,8 +64,8 @@ class DefaultMenu(QWidget):
         self.osc_handler = OscHandler()
         self.shader_handler = ShaderHandler(self.osc_handler)
         self.framebuffer_handler = FrameBufferHandler(self.osc_handler)
-        self._current_fb = None
         self.isf_handler = ISFHandler()
+        self._current_fb = None
         self.audio_handler = None
 
         # Audio mode state: 0=disabled, 1=audio_file
@@ -81,18 +81,17 @@ class DefaultMenu(QWidget):
         self.update_framebuffer_status(self.framebuffer_handler)
 
         # Connect actions to functions
-        self.status_labels: dict[str, QLabel] = {}
-        self.shader_status_labels: dict[tuple[str, str], QLabel] = {}
         self.ui.list_widget.activateCurrentItem.connect(self.activate_item)
         self.ui.list_widget.currentRowChanged.connect(self.update_selected_row)
-
         self.ui.list_widget.navigateRight.connect(self.navigate_right)
         self.ui.list_widget.load_to_fb0.connect(lambda item: self.number_key_pressed(item, 1))
         self.ui.list_widget.load_to_fb1.connect(lambda item: self.number_key_pressed(item, 2))
-        #self.ui.list_widget.keypress3.connect(lambda item: self.number_key_pressed(item, 3))
         self.ui.list_widget.ctrl_fb1.connect(lambda:self.selection_key_pressed("Q"))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
+
+        self.status_labels: dict[str, QLabel] = {}
+        self.shader_status_labels: dict[tuple[str, str], QLabel] = {}
 
         self.current_page = "shaders"
         self.midi_handler = None

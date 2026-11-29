@@ -7,6 +7,11 @@ from PyQt6.QtWidgets import QApplication
 
 from schema import StatusBarContainer, StatusBarItem
 
+""" This module defines the MenuUI class and related components for handling
+    key mappings, list widget interactions, and the status bar
+    Serves as the central interface for managing the menu UI components
+"""
+
 COLOUR_SCHEME = {
     None: "#484848",
     True: "#5ba872",
