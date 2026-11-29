@@ -214,7 +214,6 @@ class DefaultMenu(QWidget):
 
             """ Clear the secondary status layout before adding new parameter labels """
             self.ui.clear_secondary_status_layout()
-
             parameter_labels = []
             if is_isf:
                 """ Generate parameter labels for ISF inputs """
@@ -226,15 +225,15 @@ class DefaultMenu(QWidget):
             else:
                 self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
-            label = getattr(self.ui, f"fb{KEY_PRESS_TO_FB_MAP[key_no]}_label")
             """ Update the framebuffer label with the load status """
-            is_loaded = self.fb_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
-            label.setText(f"fb{KEY_PRESS_TO_FB_MAP[key_no]}: {is_loaded}")
+            self.fb_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
+            self.ui.update_fb_status(self.fb_handler.status)
+
 
             """ Sends the enable framebuffer command via OSC """
-            self._current_fb = self.framebuffer_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
+            self._current_fb = self.fb_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
             """ Sends the shader filepath via OSC """
-            if not is_loaded:
+            if not self.fb_handler.status[KEY_PRESS_TO_FB_MAP[key_no]]:
                 self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
                 self.shader_handler.send_shader(shader_path, reset=True)
             else:

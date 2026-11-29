@@ -27,13 +27,10 @@ class FrameBufferHandler:
 
     def load_to_fb(self, fb: int, name: str | None) -> str|None:
         """ Implement the logic to load to the specified framebuffer """
-        for fb_name in ["fb0", "fb1"]:
-            fb_index = int(fb_name[-1])
-            current_name = self.status[fb_index]
-            if current_name == name:
-                name = None
-            self.status[fb_index] = name
-        return name
+        current_name = self.status[fb]
+        if current_name == name:
+            name = None
+        self.status[fb] = name
 
     def enable_fb(self, fb_no: int) -> str:
         fb_enable_osc = osc_message(f"/fb{str(fb_no)}", empty=True)
