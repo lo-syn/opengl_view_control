@@ -291,8 +291,23 @@ class DefaultMenu(QWidget):
 
     def view_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":
-            print(f"View button pressed: fb{key_no}")
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+            other_fb = 1 if key_no == 0 else 0
+            other_status_label = getattr(
+                self.ui.status_bar_container, f"fb{other_fb}"
+            )
+            """ If view state is activev on selected fb, disable it and return """
+            if getattr(current_status_label, "view_state", None) is True:
+                setattr(current_status_label, "view_state", None)
+                self.view_handler.set_view(key_no, enable=False)
+                self.ui.redraw_status_labels()
+                return
+
+            setattr(other_status_label, "view_state", None)
+            setattr(current_status_label, "view_state", True)
+            self.view_handler.set_view(other_fb, enable=False)
             self.view_handler.set_view(key_no, enable=True)
+            self.ui.redraw_status_labels()
         #TODO: add video start if video is loaded
 
 
