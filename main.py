@@ -92,6 +92,8 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.ctrl_fb1.connect(lambda:self.ctrl_btn_pressed(1))
         self.ui.list_widget.input_fb0.connect(lambda:self.input_btn_pressed(0))
         self.ui.list_widget.input_fb1.connect(lambda:self.input_btn_pressed(1))
+        self.ui.list_widget.view_fb0.connect(lambda:self.view_btn_pressed(0))
+        self.ui.list_widget.view_fb1.connect(lambda:self.view_btn_pressed(1))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
 
@@ -281,9 +283,13 @@ class DefaultMenu(QWidget):
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(shader_path)
 
-    def input_btn_pressed(self, key_letter: str):
+    def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":
-            print(f"Input button pressed: {key_letter}")
+            print(f"Input button pressed: fb{key_no}")
+
+    def view_btn_pressed(self, key_no: int):
+        if self.current_page == "shaders":
+            print(f"View button pressed: fb{key_no}")
 
 
     def set_midi_enabled(self, enabled: bool) -> bool:
