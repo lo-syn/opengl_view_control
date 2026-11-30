@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 
 from handlers.browser import BrowserHandler
+from handlers.effects import EffectShaderHandler
 from handlers.midi import MidiHandler
 from handlers.osc import OscHandler
 from handlers.shader import ShaderHandler
@@ -44,8 +45,10 @@ class DefaultMenu(QWidget):
 
         self.default_shader_dir = Path(self.app_settings["shaders"]["directory_path"])
         self.default_video_dir = Path(self.app_settings["videos"]["directory_path"])
+        self.default_effect_shader_dir = Path(self.app_settings["effect_shaders"]["directory_path"])
         self.shader_browser_filter: list[str] = self.app_settings["shaders"]["file_extensions"]
         self.video_browser_filter: list[str] = self.app_settings["videos"]["file_extensions"]
+        self.effect_shader_browser_filter: list[str] = self.app_settings["effect_shaders"]["file_extensions"]
 
         self.settings = {
             "enable_midi": SettingsMenuItem(
@@ -72,6 +75,8 @@ class DefaultMenu(QWidget):
         self.video_handler = VideoHandler(self.osc_handler)
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
+        self.effect_isf_handler = ISFHandler()
+        self.effect_shader_handler = EffectShaderHandler(self.osc_handler)
 
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
@@ -156,6 +161,18 @@ class DefaultMenu(QWidget):
 
         self.ui.list_widget.setCurrentRow(0)
 
+    def show_effects(self):
+        self.ui.clear_message_bar()
+        self.current_page = "effects"
+        self.ui.title.setText("EFFECTS")
+        self.ui.list_widget.clear()
+
+        self.browser_handler = BrowserHandler(self.default_effect_shader_dir, self.effect_shader_browser_filter)
+        self.browser_handler.populate(self.ui.list_widget)
+
+        self.ui.list_widget.setCurrentRow(0)
+
+
     def show_settings(self):
         self.ui.clear_message_bar()
         # Show settings menu
@@ -197,6 +214,8 @@ class DefaultMenu(QWidget):
         if self.current_page == "shaders":
             self.show_videos()
         elif self.current_page == "videos":
+            self.show_effects()
+        elif self.current_page == "effects":
             self.show_settings()
         elif self.current_page == "settings":
             self.show_browser()
@@ -205,6 +224,8 @@ class DefaultMenu(QWidget):
         if self.current_page == "browser":
             self.show_settings()
         elif self.current_page == "settings":
+            self.show_effects()
+        elif self.current_page == "effects":
             self.show_videos()
         elif self.current_page == "videos":
             self.show_shaders()
@@ -259,6 +280,53 @@ class DefaultMenu(QWidget):
             # Wont be needed in future
             self.osc_handler.set_current_address(f"/fb{fb}")
 
+        if self.current_page == "effects":
+            """ Handle selection key press for the current framebuffer """
+            fb = key_letter
+            if fb is None:
+                return
+            if not self.fb_handler.status.get(fb):
+                self.ui.update_message_bar(f"Fb{fb} is not initialized / has no inputs")
+                return
+            if self.midi_handler is None:
+                self.ui.update_message_bar("MIDI handler is not initialized")
+                return
+
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+
+            if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
+                self.midi_handler.set_destination_mapping(reset=True)
+                self.midi_handler.set_destination_mapping(self.effect_shader_handler.isf_inputs[fb])
+
+                current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+                other_fb = 1 if fb == 0 else 0
+                other_status_label = getattr(
+                    self.ui.status_bar_container, f"fb{other_fb}"
+                )
+
+                setattr(other_status_label, "midi_state", False)
+                setattr(current_status_label, "midi_state", True)
+                self.ui.populate_secondary_status_layout(self.effect_isf_handler.create_labels(fb))
+                self.ui.update_message_bar(f"Controlling fb{fb}")
+                self.ui.redraw_status_labels()
+                self.osc_handler.set_current_address(f"/fb{fb}")
+                return
+            
+            """ Set the destination mapping for MIDI and OSC handlers """
+            if current_status_label.midi_state is False:
+                self.midi_handler.set_destination_mapping(self.effect_isf_handler.isf_inputs[fb])
+                self.ui.populate_secondary_status_layout(self.effect_isf_handler.create_labels(fb))
+                setattr(current_status_label, "midi_state", True)
+                self.ui.update_message_bar(f"Controlling fb{fb}")
+            else:
+                setattr(current_status_label, "midi_state", False)
+                self.midi_handler.set_destination_mapping(reset=True)
+                self.ui.clear_message_bar()
+                self.ui.clear_secondary_status_layout()
+
+            self.osc_handler.set_current_address(f"/fb{fb}")
+            self.ui.redraw_status_labels()
+
 
     def load_btn_pressed(self, item: QListWidgetItem, key_no: int):
         if self.current_page == "shaders":
@@ -286,7 +354,6 @@ class DefaultMenu(QWidget):
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.isf_handler.isf_inputs[key_no] = isf_inputs
-                parameter_labels = self.isf_handler.create_labels(key_no)
 
             """ Clear the secondary status layout before adding new parameter labels """
             self.ui.clear_secondary_status_layout()
@@ -300,17 +367,39 @@ class DefaultMenu(QWidget):
             self._current_fb = self.fb_handler.enable_fb(key_no)
 
             """ Sends the shader filepath via OSC """
-            self.shader_handler.send_shader(shader_path)
+            self.shader_handler.send_shader(key_no,shader_path)
         if self.current_page == "videos":
             """ Sends the video filepath via OSC """
-            #self.video_handler.send_video(shader_path)
+            """ Sets the shader to the specified framebuffer """
+            video_path = item.data(Qt.ItemDataRole.UserRole)
+            if Path(video_path).is_dir():
+                return
+            video = Path(video_path).name
+
+            """ Update the framebuffer label with the load status """
+            self.fb_handler.load_to_fb(key_no, video)
+            self.ui.update_fb_status(self.fb_handler.status)
+            self.video_handler.send_video(key_no, video_path)
+
+        if self.current_page == "effects":
+            effect_path = item.data(Qt.ItemDataRole.UserRole)
+            if Path(effect_path).is_dir():
+                return
+            effect = Path(effect_path).name
+
+            is_isf, _, isf_metadata = self.isf_parser.parse_file(effect_path)
+            if is_isf:
+                isf_inputs = self.isf_parser.parse_input(isf_metadata)
+                self.effect_isf_handler.isf_inputs[key_no] = isf_inputs
+
+            self.effect_shader_handler.send_effect_shader(key_no, effect_path)
 
     def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":
             print(f"Input button pressed: fb{key_no}")
 
     def view_btn_pressed(self, key_no: int):
-        if self.current_page == "shaders":
+        if self.current_page == "shaders" or self.current_page == "videos":
             current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
             other_fb = 1 if key_no == 0 else 0
             other_status_label = getattr(

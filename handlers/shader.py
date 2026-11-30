@@ -9,5 +9,5 @@ class ShaderHandler:
         self.osc_handler = osc_handler
         logger.info(f"ShaderHandler initialized: {self.osc_handler.osc_host}:{self.osc_handler.osc_port}")
 
-    def send_shader(self, name, reset: bool = False):
-        self.osc_handler.send_message("/shader", "reset" if reset else name)
+    def send_shader(self, fb: int, name:str, reset: bool = False):
+        self.osc_handler.send_message(f"/fb{fb}/shader", "reset" if reset else name)

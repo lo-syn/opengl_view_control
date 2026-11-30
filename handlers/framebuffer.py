@@ -1,6 +1,5 @@
 import logging
 from .osc import OSC_HOST, OSC_PORT, OscHandler, osc_message
-from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 

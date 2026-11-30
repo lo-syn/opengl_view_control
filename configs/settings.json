@@ -20,7 +20,7 @@
     },
     "videos": {
         "directory_path": "C:\\of_vs2022\\apps\\myApps\\opengl_view\\bin\\data\\Videos",
-        "file_extensions": [".mp4", ".mov", ".avi"]
+        "file_extensions": [".mp4", ".mov", ".avi", ".frag", ".fs"]
     },
     "midi": {
         "midi_input_name": "nanoKONTROL2 0",
@@ -39,5 +39,9 @@
                 "pulseaudio_output_device": "bluez_sink.f8_5b_6e_c1_75_d8.a2dp_sink"
             }
         }
+    },
+    "effect_shaders": {
+        "directory_path": "C:\\of_vs2022\\apps\\myApps\\opengl_view\\bin\\data\\EffectShadersISF",
+        "file_extensions": [".frag", ".fs"]
     }
 }
