@@ -16,7 +16,7 @@ with open(Path(__file__).resolve().parent.parent / "configs" / "settings.json", 
 
 MIDI_INPUT_NAME: str = settings["midi"].get("midi_input_name")  # Default MIDI input name
 MIDI_CC_TO_OSC: list[int] = settings["midi"].get("midi_cc_to_osc", [])
-MIDI_AUDIO_GAIN_CC_TO_OSC: dict[int, str] = {int(k): v for k, v in settings["midi"]["midi_audio_gain_cc_to_osc"].items()}
+MIDI_AUDIO_GAIN_CC_TO_OSC: list[int] = settings["midi"].get("midi_audio_gain_cc_to_osc", [])
 
 class MidiHandler:
     def __init__(self, osc_handler: OscHandler):
@@ -49,6 +49,7 @@ class MidiHandler:
         for idx, param in enumerate(destination_mapping.values()):
             if isinstance(param, ISFInput):
                 midi_map[MIDI_CC_TO_OSC[idx]] = param.name
+                midi_map[MIDI_AUDIO_GAIN_CC_TO_OSC[idx]] = param.name
         self.midi_map = midi_map
 
     def read_midi(self):
@@ -59,9 +60,9 @@ class MidiHandler:
             if message.control in self.midi_map:
                 self.osc_handler.set_level('midi', self.midi_map[message.control], value)
 
-            #address = MIDI_AUDIO_GAIN_CC_TO_OSC.get(message.control)
-            #if address is not None:
-            #    self.osc_handler.set_audio_gain(address, value)
+            if message.control in MIDI_AUDIO_GAIN_CC_TO_OSC:
+                address = MIDI_AUDIO_GAIN_CC_TO_OSC[MIDI_AUDIO_GAIN_CC_TO_OSC.index(message.control)]
+                self.osc_handler.set_audio_gain(address, value)
 
     def read_midi_messages(self):
         if self.midi_input is not None:

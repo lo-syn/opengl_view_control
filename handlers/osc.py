@@ -27,6 +27,9 @@ class OscHandler:
         self.osc_port = OSC_PORT
         self._levels: dict[str, dict[str, float]] = {}
         self._audio_gains: dict[str, float] = {}
+        self._last_sent_levels: dict[tuple[str, str, str], float] = {}
+        self._level_change_threshold = 0.001
+        self._current_address = ""
         
         # Setup UDP socket to send OSC messages to openFrameworks application
         self.udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -38,10 +41,20 @@ class OscHandler:
     def set_level(
         self, source: Literal["audio", "midi"], param: str, value: float
     ) -> None:
+        if not self._current_address:
+            logger.warning("Cannot send OSC level without a current address")
+            return
+
+        value = max(0.0, min(1.0, value))
+        key = (self._current_address, source, param)
+        last_value = self._last_sent_levels.get(key)
+        if last_value is not None and abs(value - last_value) < self._level_change_threshold:
+            return
+
         levels = self._levels.setdefault(self._current_address, {})
-        old_value = levels.get(source, 0.0)
-        levels[source] = max(0.0, min(1.0, value))
+        levels[source] = value
         self._send_level(self._current_address, param)
+        self._last_sent_levels[key] = value
 
     def set_audio_gain(self, value: float) -> None:
         self._audio_gains[self._current_address] = max(0.0, min(1.0, value))

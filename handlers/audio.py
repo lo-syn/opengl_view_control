@@ -26,7 +26,6 @@ with open(Path(__file__).resolve().parent.parent / "configs" / "settings.json", 
     settings = json.load(f)
 
 AUDIO_FILE_PATH = (Path(__file__).resolve().parent.parent / settings["audio"]["file_path"]).resolve()
-AUDIO_OSC_ADDRESSES = settings["audio"]["osc_addresses"]
 
 # Bluetooth configuration is currently disabled.
 # BLUETOOTH_CONFIG = settings.get("audio", {}).get("bluetooth", {})
@@ -118,19 +117,13 @@ class AudioHandler:
         self,
         osc_handler: OscHandler,
         file_path: Path | str = AUDIO_FILE_PATH,
-        osc_address: str | None = None,
     ):
         self.osc_handler = osc_handler
         self.file_path = Path(file_path)
-        self.osc_addresses = (
-            (osc_address,) if osc_address is not None else AUDIO_OSC_ADDRESSES
-        )
 
         # Initialize audio level and envelope tracking variables
         self.level = 0.0
         self._envelope = 0.0
-        self._last_sent_level: float | None = None
-        self._level_change_threshold = 0.001  # Send OSC only if change > 0.1%
 
         # Placeholder for storing active audio file names
         self.active_audio_file = None
@@ -203,8 +196,8 @@ class AudioHandler:
         logger.info("play() called")
         
         self._envelope = 0.0
-        self._last_sent_level = None
-        self._set_level(0.0)
+        self.level = 0.0
+        self.osc_handler.set_level("audio", "audio", 0.0)
         
         # Otherwise, play audio file normally
         # Initialize audio output if needed (required for audio buffer processing)
@@ -233,7 +226,8 @@ class AudioHandler:
             self.player.stop()
         
         self._envelope = 0.0
-        self._set_level(0.0)
+        self.level = 0.0
+        self.osc_handler.set_level("audio", "audio", 0.0)
         logger.info("Audio playback stopped")
         
     # Bluetooth input capture methods are disabled.
@@ -261,7 +255,8 @@ class AudioHandler:
         self._envelope = peak + (self._envelope - peak) * coefficient
         
 
-        self._set_level(self._envelope)
+        self.level = self._envelope
+        self.osc_handler.set_level("audio", "audio", self.level)
 
     @staticmethod
     def _peak_amplitude(raw_samples: bytes, sample_format: QAudioFormat.SampleFormat) -> float:
@@ -286,27 +281,14 @@ class AudioHandler:
         except Exception:
             return 0.0
 
-    def _set_level(self, level: float) -> None:
-        # Clamp the level to the range [0.0, 1.0]
-        self.level = max(0.0, min(1.0, level))
-        
-        # Only send OSC if change exceeds threshold
-        if self._last_sent_level is not None:
-            if abs(self.level - self._last_sent_level) < self._level_change_threshold:
-                return
-        
-        # Send the updated level to all OSC addresses if it has changed
-        for address in self.osc_addresses:
-            self.osc_handler.set_level(address, "audio", self.level)
-        self._last_sent_level = self.level
-
     def _handle_media_status(self, status: QMediaPlayer.MediaStatus) -> None:
         # Handle different media statuses, such as end of media
         logger.debug(f"Media status changed: {status}")
         if status == QMediaPlayer.MediaStatus.EndOfMedia:
             logger.info("End of media reached, resetting audio level to 0")
             self._envelope = 0.0
-            self._set_level(0.0)
+            self.level = 0.0
+            self.osc_handler.set_level("audio", "audio", 0.0)
 
     @staticmethod
     def _handle_player_error(

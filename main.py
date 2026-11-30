@@ -86,10 +86,10 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.activateCurrentItem.connect(self.activate_item)
         self.ui.list_widget.currentRowChanged.connect(self.update_selected_row)
         self.ui.list_widget.navigateRight.connect(self.navigate_right)
-        self.ui.list_widget.load_to_fb0.connect(lambda item: self.number_key_pressed(item, 1))
-        self.ui.list_widget.load_to_fb1.connect(lambda item: self.number_key_pressed(item, 2))
-        self.ui.list_widget.ctrl_fb0.connect(lambda:self.selection_key_pressed(0))
-        self.ui.list_widget.ctrl_fb1.connect(lambda:self.selection_key_pressed(1))
+        self.ui.list_widget.load_to_fb0.connect(lambda item: self.load_btn_pressed(item, 0))
+        self.ui.list_widget.load_to_fb1.connect(lambda item: self.load_btn_pressed(item, 1))
+        self.ui.list_widget.ctrl_fb0.connect(lambda:self.ctrl_btn_pressed(0))
+        self.ui.list_widget.ctrl_fb1.connect(lambda:self.ctrl_btn_pressed(1))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
 
@@ -184,7 +184,7 @@ class DefaultMenu(QWidget):
         elif self.current_page == "settings":
             self.show_shaders()
 
-    def selection_key_pressed(self, key_letter: str):
+    def ctrl_btn_pressed(self, key_letter: str):
         if self.current_page == "shaders":
             """ Handle selection key press for the current framebuffer """
             fb = key_letter
@@ -219,7 +219,7 @@ class DefaultMenu(QWidget):
             self.osc_handler.set_current_address(f"/fb{fb}")
 
 
-    def number_key_pressed(self, item: QListWidgetItem, key_no: int):
+    def load_btn_pressed(self, item: QListWidgetItem, key_no: int):
         if self.current_page == "shaders":
             """ Sets the shader to the specified framebuffer """
             shader_path = item.data(Qt.ItemDataRole.UserRole)
@@ -228,15 +228,15 @@ class DefaultMenu(QWidget):
             shader = Path(shader_path).name
 
             """ Update the framebuffer label with the load status """
-            self.fb_handler.load_to_fb(KEY_PRESS_TO_FB_MAP[key_no], shader)
+            self.fb_handler.load_to_fb(key_no, shader)
             self.ui.update_fb_status(self.fb_handler.status)
 
             """ If attempting to load the same shader, reset """
-            if not getattr(self.fb_handler, "status", {}).get(KEY_PRESS_TO_FB_MAP[key_no]):
-                if self.isf_handler.isf_inputs.get(KEY_PRESS_TO_FB_MAP[key_no]):
-                    del self.isf_handler.isf_inputs[KEY_PRESS_TO_FB_MAP[key_no]]
+            if not getattr(self.fb_handler, "status", {}).get(key_no):
+                if self.isf_handler.isf_inputs.get(key_no):
+                    del self.isf_handler.isf_inputs[key_no]
                     self.ui.clear_secondary_status_layout()
-                    self.ui.update_message_bar(f"Reset fb{KEY_PRESS_TO_FB_MAP[key_no]}")
+                    self.ui.update_message_bar(f"Reset fb{key_no}")
                     self.shader_handler.send_shader(shader_path, reset=True)
                     return
                 
@@ -244,8 +244,8 @@ class DefaultMenu(QWidget):
             is_isf, _, isf_metadata = self.isf_parser.parse_file(shader_path)
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
-                self.isf_handler.isf_inputs[KEY_PRESS_TO_FB_MAP[key_no]] = isf_inputs
-                parameter_labels = self.isf_handler.create_labels(KEY_PRESS_TO_FB_MAP[key_no])
+                self.isf_handler.isf_inputs[key_no] = isf_inputs
+                parameter_labels = self.isf_handler.create_labels(key_no)
 
             """ Clear the secondary status layout before adding new parameter labels """
             self.ui.clear_secondary_status_layout()
@@ -256,7 +256,7 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar(f"Loaded non-ISF shader: {shader}")
 
             """ Sends the enable framebuffer command via OSC """
-            self._current_fb = self.fb_handler.enable_fb(KEY_PRESS_TO_FB_MAP[key_no])
+            self._current_fb = self.fb_handler.enable_fb(key_no)
 
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(shader_path)
