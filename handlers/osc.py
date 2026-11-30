@@ -15,6 +15,8 @@ def osc_string(value):
 def osc_message(address, msg="", empty=False):
     if empty:
         return osc_string(address) + osc_string(",")
+    if isinstance(msg, int):
+        return osc_string(address) + osc_string(",i") + struct.pack(">i", msg)
     return osc_string(address) + osc_string(",s") + osc_string(msg)
 
 
@@ -37,6 +39,14 @@ class OscHandler:
 
     def set_current_address(self, address: str) -> None:
         self._current_address = address
+
+    def send_message(self, address: str, msg: str|int|float):
+        try:
+            self.udp_socket.sendto(
+                osc_message(address, msg), (self.osc_host, self.osc_port)
+            )
+        except Exception as e:
+            logger.error(f"Failed to send OSC message to {self.osc_host}:{self.osc_port}: {e}")
 
     def set_level(
         self, source: Literal["audio", "midi"], param: str, value: float

@@ -15,6 +15,7 @@ from handlers.audio import (
     AudioOutputRouter,
     BLUETOOTH_CAPTURE_SINK,
 )
+from handlers.view import ViewHandler
 from menu_ui import MenuUI
 from schema import DefaultMenuItem, SettingsMenuItem, StatusBarItem
 
@@ -64,6 +65,7 @@ class DefaultMenu(QWidget):
         self.osc_handler = OscHandler()
         self.shader_handler = ShaderHandler(self.osc_handler)
         self.fb_handler = FrameBufferHandler(self.osc_handler)
+        self.view_handler = ViewHandler(self.osc_handler)
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
 
@@ -290,6 +292,8 @@ class DefaultMenu(QWidget):
     def view_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":
             print(f"View button pressed: fb{key_no}")
+            self.view_handler.set_view(key_no, enable=True)
+        #TODO: add video start if video is loaded
 
 
     def set_midi_enabled(self, enabled: bool) -> bool:

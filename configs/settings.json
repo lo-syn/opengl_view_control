@@ -6,12 +6,13 @@
         "CTRL_FB1": "Key_PageUp",
         "INPUT_FB0": "Key_Slash",
         "INPUT_FB1": "Key_Up",
+        "VIEW_FB0": "Key_Right",
+        "VIEW_FB1": "Key_PageDown",
         "RIGHT": "Key_Insert",
         "LEFT": "Key_Left",
         "UP": "Key_Down",
         "DOWN": "Key_End",
         "ENTER": "Key_Enter"
-
     },
     "shaders": {
         "directory_path": "C:\\of_vs2022\\apps\\myApps\\opengl_view\\bin\\data\\ShadersISF",
