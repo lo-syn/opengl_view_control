@@ -7,7 +7,8 @@ from handlers.browser import BrowserHandler
 from handlers.midi import MidiHandler
 from handlers.osc import OscHandler
 from handlers.shader import ShaderHandler
-from handlers.framebuffer import FrameBufferHandler, KEY_PRESS_TO_FB_MAP
+from handlers.framebuffer import FrameBufferHandler
+from handlers.video import VideoHandler
 from handlers.isf_parser import ISFParser, ISFHandler
 
 from handlers.audio import (
@@ -42,7 +43,9 @@ class DefaultMenu(QWidget):
             self.app_settings = json.load(settings_file)
 
         self.default_shader_dir = Path(self.app_settings["shaders"]["directory_path"])
+        self.default_video_dir = Path(self.app_settings["videos"]["directory_path"])
         self.shader_browser_filter: list[str] = self.app_settings["shaders"]["file_extensions"]
+        self.video_browser_filter: list[str] = self.app_settings["videos"]["file_extensions"]
 
         self.settings = {
             "enable_midi": SettingsMenuItem(
@@ -61,11 +64,12 @@ class DefaultMenu(QWidget):
             ),
         }
 
-        # Add handlers
+        """ Add handlers, primarily used for OSC communication and media handling. """
         self.osc_handler = OscHandler()
         self.shader_handler = ShaderHandler(self.osc_handler)
         self.fb_handler = FrameBufferHandler(self.osc_handler)
         self.view_handler = ViewHandler(self.osc_handler)
+        self.video_handler = VideoHandler(self.osc_handler)
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
 
@@ -141,6 +145,17 @@ class DefaultMenu(QWidget):
 
         self.ui.list_widget.setCurrentRow(0)
 
+    def show_videos(self):
+        self.ui.clear_message_bar()
+        self.current_page = "videos"
+        self.ui.title.setText("VIDEOS")
+        self.ui.list_widget.clear()
+
+        self.browser_handler = BrowserHandler(self.default_video_dir, self.video_browser_filter)
+        self.browser_handler.populate(self.ui.list_widget)
+
+        self.ui.list_widget.setCurrentRow(0)
+
     def show_settings(self):
         self.ui.clear_message_bar()
         # Show settings menu
@@ -180,6 +195,8 @@ class DefaultMenu(QWidget):
 
     def navigate_right(self):
         if self.current_page == "shaders":
+            self.show_videos()
+        elif self.current_page == "videos":
             self.show_settings()
         elif self.current_page == "settings":
             self.show_browser()
@@ -188,6 +205,8 @@ class DefaultMenu(QWidget):
         if self.current_page == "browser":
             self.show_settings()
         elif self.current_page == "settings":
+            self.show_videos()
+        elif self.current_page == "videos":
             self.show_shaders()
 
     def ctrl_btn_pressed(self, key_letter: str):
@@ -282,6 +301,9 @@ class DefaultMenu(QWidget):
 
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(shader_path)
+        if self.current_page == "videos":
+            """ Sends the video filepath via OSC """
+            #self.video_handler.send_video(shader_path)
 
     def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":

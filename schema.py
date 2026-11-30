@@ -30,11 +30,6 @@ class ShaderItem(DefaultMenuItem):
     vert_shader_path: str | None = None
 
 @dataclass
-class ShaderPackItem(DefaultMenuItem):
-    shaders: dict[str, ShaderItem] = field(default_factory=dict)
-    searchable: bool = True
-
-@dataclass
 class SettingsMenuItem(DefaultMenuItem):
     status_labels: list[str] | None = field(default_factory=list)
     linked_function: Callable[[bool], None] = field(kw_only=True)
