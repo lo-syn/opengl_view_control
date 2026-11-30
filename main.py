@@ -203,7 +203,9 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
 
-            if getattr(self.midi_handler, "midi_map", None):
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+
+            if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
                 self.midi_handler.set_destination_mapping(reset=True)
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
 
@@ -220,12 +222,8 @@ class DefaultMenu(QWidget):
                 self.ui.redraw_status_labels()
                 self.osc_handler.set_current_address(f"/fb{fb}")
                 return
-
-            #TODO: How to handle this when control of second fb is selected
-            #TODO: how to disable midi mapping nicely
             
             """ Set the destination mapping for MIDI and OSC handlers """
-            current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
             if current_status_label.midi_state is False:
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
                 self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
