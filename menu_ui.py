@@ -37,6 +37,8 @@ class DefaultListWidget(QListWidget):
     ctrl_fb1 = pyqtSignal()
     load_to_fb0 = pyqtSignal(QListWidgetItem)
     load_to_fb1 = pyqtSignal(QListWidgetItem)
+    input_fb0 = pyqtSignal()
+    input_fb1 = pyqtSignal()
 
     def __init__(self, key_mapping: Mapping[str, str]):
         super().__init__()
@@ -45,6 +47,8 @@ class DefaultListWidget(QListWidget):
             "LOAD_TO_FB1": lambda: self._emit_current_item(self.load_to_fb1.emit),
             "CTRL_FB0": self.ctrl_fb0.emit,
             "CTRL_FB1": self.ctrl_fb1.emit,
+            "INPUT_FB0": self.input_fb0.emit,
+            "INPUT_FB1": self.input_fb1.emit,
             "RIGHT": self.navigateRight.emit,
             "LEFT": self.navigateLeft.emit,
             "UP": lambda: self._move_current_row(-1),

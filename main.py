@@ -90,6 +90,8 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.load_to_fb1.connect(lambda item: self.load_btn_pressed(item, 1))
         self.ui.list_widget.ctrl_fb0.connect(lambda:self.ctrl_btn_pressed(0))
         self.ui.list_widget.ctrl_fb1.connect(lambda:self.ctrl_btn_pressed(1))
+        self.ui.list_widget.input_fb0.connect(lambda:self.input_btn_pressed(0))
+        self.ui.list_widget.input_fb1.connect(lambda:self.input_btn_pressed(1))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
 
@@ -197,6 +199,24 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
 
+            if getattr(self.midi_handler, "midi_map", None):
+                self.midi_handler.set_destination_mapping(reset=True)
+                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
+
+                current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+                other_fb = 1 if fb == 0 else 0
+                other_status_label = getattr(
+                    self.ui.status_bar_container, f"fb{other_fb}"
+                )
+
+                setattr(other_status_label, "midi_state", False)
+                setattr(current_status_label, "midi_state", True)
+                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
+                self.ui.update_message_bar(f"Controlling fb{fb}")
+                self.ui.redraw_status_labels()
+                self.osc_handler.set_current_address(f"/fb{fb}")
+                return
+
             #TODO: How to handle this when control of second fb is selected
             #TODO: how to disable midi mapping nicely
             
@@ -260,6 +280,11 @@ class DefaultMenu(QWidget):
 
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(shader_path)
+
+    def input_btn_pressed(self, key_letter: str):
+        if self.current_page == "shaders":
+            print(f"Input button pressed: {key_letter}")
+
 
     def set_midi_enabled(self, enabled: bool) -> bool:
         if enabled:

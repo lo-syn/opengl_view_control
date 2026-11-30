@@ -4,6 +4,8 @@
         "LOAD_TO_FB1": "Key_Plus",
         "CTRL_FB0": "Key_Asterisk",
         "CTRL_FB1": "Key_PageUp",
+        "INPUT_FB0": "Key_Slash",
+        "INPUT_FB1": "Key_Up",
         "RIGHT": "Key_Insert",
         "LEFT": "Key_Left",
         "UP": "Key_Down",
