@@ -228,6 +228,12 @@ class MenuUI:
         self.secondary_status_layout = QHBoxLayout(self.secondary_status_bar)
         self.secondary_status_layout.setContentsMargins(0, 0, 0, 0)
         self.secondary_status_layout.setSpacing(0)
+        self.midi_target_label = QLabel("MIDI target:")
+        self.midi_target_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.midi_target_label.setStyleSheet("QLabel { padding: 4px 6px; }")
+        self.secondary_status_layout.addWidget(self.midi_target_label)
         layout.addWidget(self.secondary_status_bar)
 
         self.list_widget = DefaultListWidget(key_mapping)
@@ -257,9 +263,12 @@ class MenuUI:
         for fb_index, status in fb_labels.items():
             self.fb_labels[fb_index].setText(str(status))
 
+    def update_midi_target(self, text: str) -> None:
+        self.midi_target_label.setText(f"MIDI target: {text}" if text else "MIDI target:")
+
     def clear_secondary_status_layout(self):
-        while self.secondary_status_layout.count():
-            item = self.secondary_status_layout.takeAt(0)
+        while self.secondary_status_layout.count() > 1:
+            item = self.secondary_status_layout.takeAt(1)
             if item.widget():
                 item.widget().deleteLater()
 

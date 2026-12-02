@@ -249,6 +249,15 @@ class DefaultMenu(QWidget):
                 if self.isf_handler.isf_inputs.get(fb) is None:
                     self.ui.update_message_bar(f"No ISF inputs for fb{fb}")
                     return
+
+                if current_status_label.midi_state is True:
+                    setattr(current_status_label, "midi_state", False)
+                    self.midi_handler.set_destination_mapping(reset=True)
+                    self.ui.clear_message_bar()
+                    self.ui.clear_secondary_status_layout()
+                    self.ui.redraw_status_labels()
+                    return
+
                 self.midi_handler.set_destination_mapping(reset=True)
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
 
@@ -267,21 +276,14 @@ class DefaultMenu(QWidget):
                 return
             
             """ Set the destination mapping for MIDI and OSC handlers """
-            if current_status_label.midi_state is False or current_status_label:
+            if current_status_label.midi_state is False:
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
                 self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
                 setattr(current_status_label, "midi_state", True)
                 self.ui.update_message_bar(f"Controlling fb{fb}")
-            else:
-                setattr(current_status_label, "midi_state", False)
-                self.midi_handler.set_destination_mapping(reset=True)
-                self.ui.clear_message_bar()
-                self.ui.clear_secondary_status_layout()
-
-            self.ui.redraw_status_labels()
-
-            # Wont be needed in future
-            self.osc_handler.set_current_address(f"/fb{fb}")
+                self.ui.redraw_status_labels()
+                self.osc_handler.set_current_address(f"/fb{fb}")
+                return
 
         if self.current_page == "effects":
             """ Handle selection key press for the current framebuffer """
@@ -303,6 +305,7 @@ class DefaultMenu(QWidget):
             ''' If previous mapping exists, remap'''
             #if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
             if getattr(self.midi_handler, "midi_map", None):
+
                 self.midi_handler.set_destination_mapping(reset=True)
                 self.midi_handler.set_destination_mapping(self.fx_isf_handler.isf_inputs[fb])
 
@@ -317,7 +320,6 @@ class DefaultMenu(QWidget):
                 self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
                 self.ui.update_message_bar(f"Controlling fb{fb}")
                 self.ui.redraw_status_labels()
-                self.osc_handler.set_current_address(f"/fb{fb}")
                 return
             
             """ Set the destination mapping for MIDI and OSC handlers """
@@ -326,11 +328,6 @@ class DefaultMenu(QWidget):
                 self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
                 setattr(current_status_label, "midi_state", True)
                 self.ui.update_message_bar(f"Controlling fb{fb}")
-            else:
-                setattr(current_status_label, "midi_state", False)
-                self.midi_handler.set_destination_mapping(reset=True)
-                self.ui.clear_message_bar()
-                self.ui.clear_secondary_status_layout()
 
             self.osc_handler.set_current_address(f"/fb{fb}")
             self.ui.redraw_status_labels()
