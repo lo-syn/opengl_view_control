@@ -346,7 +346,7 @@ class DefaultMenu(QWidget):
                     del self.isf_handler.isf_inputs[key_no]
                     self.ui.clear_secondary_status_layout()
                     self.ui.update_message_bar(f"Reset fb{key_no}")
-                    self.shader_handler.send_shader(shader_path, reset=True)
+                    self.shader_handler.send_shader(key_no, shader_path, reset=True)
                     return
                 
             """ Check if the shader is an ISF shader and parse its metadata """
@@ -368,6 +368,11 @@ class DefaultMenu(QWidget):
 
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(key_no,shader_path)
+            """ If view state is active on selected fb, enable the view """
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+            if getattr(current_status_label, "view_state", None) is True:
+                self.view_handler.set_view(key_no, enable=True)
+
         if self.current_page == "videos":
             """ Sends the video filepath via OSC """
             """ Sets the shader to the specified framebuffer """
@@ -399,26 +404,25 @@ class DefaultMenu(QWidget):
             print(f"Input button pressed: fb{key_no}")
 
     def view_btn_pressed(self, key_no: int):
-        if self.current_page == "shaders" or self.current_page == "videos":
-            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
-            other_fb = 1 if key_no == 0 else 0
-            other_status_label = getattr(
-                self.ui.status_bar_container, f"fb{other_fb}"
-            )
-            """ If view state is activev on selected fb, disable it and return """
-            if getattr(current_status_label, "view_state", None) is True:
-                setattr(current_status_label, "view_state", None)
-                self.view_handler.set_view(key_no, enable=False)
-                self.ui.redraw_status_labels()
-                return
-
-            setattr(other_status_label, "view_state", None)
-            setattr(current_status_label, "view_state", True)
-            self.view_handler.set_view(other_fb, enable=False)
-            self.view_handler.set_view(key_no, enable=True)
+        #if self.current_page == "shaders" or self.current_page == "videos":
+        current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+        other_fb = 1 if key_no == 0 else 0
+        other_status_label = getattr(
+            self.ui.status_bar_container, f"fb{other_fb}"
+        )
+        """ If view state is activev on selected fb, disable it and return """
+        if getattr(current_status_label, "view_state", None) is True:
+            setattr(current_status_label, "view_state", None)
+            self.view_handler.set_view(key_no, enable=False)
             self.ui.redraw_status_labels()
-        #TODO: add video start if video is loaded
+            return
 
+        setattr(other_status_label, "view_state", None)
+        setattr(current_status_label, "view_state", True)
+        self.view_handler.set_view(other_fb, enable=False)
+        self.view_handler.set_view(key_no, enable=True)
+        self.ui.redraw_status_labels()
+        #TODO: add video start if video is loaded
 
     def set_midi_enabled(self, enabled: bool) -> bool:
         if enabled:
