@@ -384,7 +384,18 @@ class DefaultMenu(QWidget):
             """ Update the framebuffer label with the load status """
             self.fb_handler.load_to_fb(key_no, video)
             self.ui.update_fb_status(self.fb_handler.status)
+
+            """ If attempting to load the same video, reset """
+            if not getattr(self.fb_handler, "status", {}).get(key_no):
+                self.ui.clear_secondary_status_layout()
+                self.ui.update_message_bar(f"Reset fb{key_no}")
+                self.video_handler.send_video(key_no, None, reset=True)
+                return
             self.video_handler.send_video(key_no, video_path)
+            """ If view state is active on selected fb, enable the view """
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+            if getattr(current_status_label, "view_state", None) is True:
+                self.view_handler.set_view(key_no, enable=True)
 
         if self.current_page == "effects":
             effect_path = item.data(Qt.ItemDataRole.UserRole)
