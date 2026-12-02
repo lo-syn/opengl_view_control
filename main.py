@@ -403,21 +403,28 @@ class DefaultMenu(QWidget):
                 return
             effect = Path(effect_path).name
 
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+
             """ Update the framebuffer label with the load status """
             self.fx_shader_handler.load_to_fb(key_no, effect)
-            #self.ui.update_fb_status(self.fx_shader_handler.effects_state)
+
             """ If attempting to load the same effect, reset """
             if not getattr(self.fx_shader_handler, "effects_state", {}).get(key_no):
-                self.ui.clear_secondary_status_layout()
                 self.ui.update_message_bar(f"Reset FX on fb{key_no}")
-                self.fx_shader_handler.send_effect_shader(key_no, effect, reset=True)
+                setattr(current_status_label, "fx_state", False)
+                self.ui.redraw_status_labels()
+                self.fx_shader_handler.send_effect_shader(key_no, effect_path, reset=True)
                 return
 
             is_isf, _, isf_metadata = self.isf_parser.parse_file(effect_path)
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.effect_isf_handler.isf_inputs[key_no] = isf_inputs
-            self.fx_shader_handler.send_effect_shader(key_no, effect)
+
+            self.ui.update_message_bar(f"Reset FX on fb{key_no}")
+            setattr(current_status_label, "fx_state", True)
+            self.ui.redraw_status_labels()
+            self.fx_shader_handler.send_effect_shader(key_no, effect_path)
             self.ui.update_message_bar(f"Loaded FX shader to fb{key_no}: {effect}")
 
     def input_btn_pressed(self, key_no: int):

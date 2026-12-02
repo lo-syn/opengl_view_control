@@ -201,7 +201,7 @@ class MenuUI:
                 ("View", "view_label", status.view_state),
                 ("MIDI", "midi_label", status.midi_state),
                 ("Audio", "audio_label", status.audio_state),
-                ("FX", "effects_label", status.fx_state)
+                ("FX", "fx_label", status.fx_state)
             )):
                 if index:
                     add_layout_separator(block_layout)
@@ -281,6 +281,8 @@ class MenuUI:
             view_state = label.view_state
             midi_state = label.midi_state
             audio_state = label.audio_state
+            fx_state = label.fx_state
             label.view_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[view_state]};")
             label.midi_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[midi_state]};")
             label.audio_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[audio_state]};")
+            label.fx_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[fx_state]};")
