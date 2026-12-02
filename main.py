@@ -245,8 +245,6 @@ class DefaultMenu(QWidget):
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
 
-            #TODO: this resets if previous mapping was effects shader
-
             if getattr(self.midi_handler, "midi_map", None):
                 if self.isf_handler.isf_inputs.get(fb) is None:
                     self.ui.update_message_bar(f"No ISF inputs for fb{fb}")
