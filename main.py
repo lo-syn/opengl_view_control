@@ -75,7 +75,7 @@ class DefaultMenu(QWidget):
         self.video_handler = VideoHandler(self.osc_handler)
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
-        self.effect_isf_handler = ISFHandler()
+        self.fx_isf_handler = ISFHandler()
         self.fx_shader_handler = EffectShaderHandler(self.osc_handler)
 
         self._current_fb = None
@@ -245,7 +245,12 @@ class DefaultMenu(QWidget):
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
 
-            if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
+            #TODO: this resets if previous mapping was effects shader
+
+            if getattr(self.midi_handler, "midi_map", None):
+                if self.isf_handler.isf_inputs.get(fb) is None:
+                    self.ui.update_message_bar(f"No ISF inputs for fb{fb}")
+                    return
                 self.midi_handler.set_destination_mapping(reset=True)
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
 
@@ -264,7 +269,7 @@ class DefaultMenu(QWidget):
                 return
             
             """ Set the destination mapping for MIDI and OSC handlers """
-            if current_status_label.midi_state is False:
+            if current_status_label.midi_state is False or current_status_label:
                 self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
                 self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
                 setattr(current_status_label, "midi_state", True)
@@ -293,10 +298,15 @@ class DefaultMenu(QWidget):
                 return
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
+            if not getattr(current_status_label, "fx_state", None):
+                self.ui.update_message_bar(f"No FX loaded on {fb}")
+                return
 
-            if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
+            ''' If previous mapping exists, remap'''
+            #if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
+            if getattr(self.midi_handler, "midi_map", None):
                 self.midi_handler.set_destination_mapping(reset=True)
-                self.midi_handler.set_destination_mapping(self.effect_shader_handler.isf_inputs[fb])
+                self.midi_handler.set_destination_mapping(self.fx_isf_handler.isf_inputs[fb])
 
                 current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
                 other_fb = 1 if fb == 0 else 0
@@ -306,7 +316,7 @@ class DefaultMenu(QWidget):
 
                 setattr(other_status_label, "midi_state", False)
                 setattr(current_status_label, "midi_state", True)
-                self.ui.populate_secondary_status_layout(self.effect_isf_handler.create_labels(fb))
+                self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
                 self.ui.update_message_bar(f"Controlling fb{fb}")
                 self.ui.redraw_status_labels()
                 self.osc_handler.set_current_address(f"/fb{fb}")
@@ -314,8 +324,8 @@ class DefaultMenu(QWidget):
             
             """ Set the destination mapping for MIDI and OSC handlers """
             if current_status_label.midi_state is False:
-                self.midi_handler.set_destination_mapping(self.effect_isf_handler.isf_inputs[fb])
-                self.ui.populate_secondary_status_layout(self.effect_isf_handler.create_labels(fb))
+                self.midi_handler.set_destination_mapping(self.fx_isf_handler.isf_inputs[fb])
+                self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
                 setattr(current_status_label, "midi_state", True)
                 self.ui.update_message_bar(f"Controlling fb{fb}")
             else:
@@ -336,6 +346,8 @@ class DefaultMenu(QWidget):
                 return
             shader = Path(shader_path).name
 
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+
             """ Update the framebuffer label with the load status """
             self.fb_handler.load_to_fb(key_no, shader)
             self.ui.update_fb_status(self.fb_handler.status)
@@ -355,8 +367,12 @@ class DefaultMenu(QWidget):
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.isf_handler.isf_inputs[key_no] = isf_inputs
 
-            """ Clear the secondary status layout before adding new parameter labels """
-            self.ui.clear_secondary_status_layout()
+            """ If MIDI state is active, map midi inputs for the framebuffer """
+            if getattr(current_status_label, "midi_state") is True:
+                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[key_no])
+                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(key_no))
+            #""" Clear the secondary status layout before adding new parameter labels """
+            #self.ui.clear_secondary_status_layout()
 
             if is_isf:
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
@@ -369,7 +385,6 @@ class DefaultMenu(QWidget):
             """ Sends the shader filepath via OSC """
             self.shader_handler.send_shader(key_no,shader_path)
             """ If view state is active on selected fb, enable the view """
-            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
             if getattr(current_status_label, "view_state", None) is True:
                 self.view_handler.set_view(key_no, enable=True)
 
@@ -405,23 +420,23 @@ class DefaultMenu(QWidget):
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
 
-            """ Update the framebuffer label with the load status """
-            self.fx_shader_handler.load_to_fb(key_no, effect)
-
             """ If attempting to load the same effect, reset """
-            if not getattr(self.fx_shader_handler, "effects_state", {}).get(key_no):
+            if getattr(self.fx_shader_handler, "fx_state", {}).get(key_no) == effect:
                 self.ui.update_message_bar(f"Reset FX on fb{key_no}")
                 setattr(current_status_label, "fx_state", False)
+                self.fx_shader_handler.load_to_fb(key_no, None)
                 self.ui.redraw_status_labels()
                 self.fx_shader_handler.send_effect_shader(key_no, effect_path, reset=True)
                 return
 
+            """ Update the framebuffer label with the load status """
+            self.fx_shader_handler.load_to_fb(key_no, effect)
+
             is_isf, _, isf_metadata = self.isf_parser.parse_file(effect_path)
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
-                self.effect_isf_handler.isf_inputs[key_no] = isf_inputs
+                self.fx_isf_handler.isf_inputs[key_no] = isf_inputs
 
-            self.ui.update_message_bar(f"Reset FX on fb{key_no}")
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
             self.fx_shader_handler.send_effect_shader(key_no, effect_path)

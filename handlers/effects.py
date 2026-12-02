@@ -11,16 +11,16 @@ EFFECTS_STATE = {
 
 class EffectShaderHandler:
     def __init__(self, osc_handler: OscHandler):
-        self.effects_state = EFFECTS_STATE.copy()
+        self.fx_state = EFFECTS_STATE.copy()
         self.osc_handler = osc_handler
         logger.info(f"EffectShaderHandler initialized: {self.osc_handler.osc_host}:{self.osc_handler.osc_port}")
 
     def load_to_fb(self, fb: int, name: str | None) -> str|None:
         """ Implement the logic to load to the specified framebuffer """
-        current_name = self.effects_state[fb]
+        current_name = self.fx_state[fb]
         if current_name == name:
             name = None
-        self.effects_state[fb] = name
+        self.fx_state[fb] = name
 
     def send_effect_shader(self, fb: int, name: str, reset: bool = False) -> None:
         """ Implement the logic to load the specified effect shader """
