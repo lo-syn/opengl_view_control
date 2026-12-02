@@ -15,9 +15,11 @@ class StatusBarItem:
     view_label: QLabel | None = None
     midi_label: QLabel | None = None
     audio_label: QLabel | None = None
+    fx_label: QLabel | None = None
     view_state: bool = False
     midi_state: bool = False
     audio_state: bool = False
+    fx_state: bool = False
 
 @dataclass
 class StatusBarContainer:

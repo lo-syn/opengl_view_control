@@ -76,7 +76,7 @@ class DefaultMenu(QWidget):
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
         self.effect_isf_handler = ISFHandler()
-        self.effect_shader_handler = EffectShaderHandler(self.osc_handler)
+        self.fx_shader_handler = EffectShaderHandler(self.osc_handler)
 
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
@@ -231,7 +231,7 @@ class DefaultMenu(QWidget):
             self.show_shaders()
 
     def ctrl_btn_pressed(self, key_letter: str):
-        if self.current_page == "shaders":
+        if self.current_page == "shaders" or self.current_page == "videos":
             """ Handle selection key press for the current framebuffer """
             fb = key_letter
             if fb is None:
@@ -403,12 +403,22 @@ class DefaultMenu(QWidget):
                 return
             effect = Path(effect_path).name
 
+            """ Update the framebuffer label with the load status """
+            self.fx_shader_handler.load_to_fb(key_no, effect)
+            #self.ui.update_fb_status(self.fx_shader_handler.effects_state)
+            """ If attempting to load the same effect, reset """
+            if not getattr(self.fx_shader_handler, "effects_state", {}).get(key_no):
+                self.ui.clear_secondary_status_layout()
+                self.ui.update_message_bar(f"Reset FX on fb{key_no}")
+                self.fx_shader_handler.send_effect_shader(key_no, effect, reset=True)
+                return
+
             is_isf, _, isf_metadata = self.isf_parser.parse_file(effect_path)
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.effect_isf_handler.isf_inputs[key_no] = isf_inputs
-
-            self.effect_shader_handler.send_effect_shader(key_no, effect_path)
+            self.fx_shader_handler.send_effect_shader(key_no, effect)
+            self.ui.update_message_bar(f"Loaded FX shader to fb{key_no}: {effect}")
 
     def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":

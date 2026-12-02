@@ -196,11 +196,12 @@ class MenuUI:
             )
             label.setStyleSheet("QLabel { padding: 4px 6px; }")
 
-            status = StatusBarItem(view_state=None, midi_state=False, audio_state=False)
+            status = StatusBarItem(view_state=None, midi_state=False, audio_state=False, fx_state=False)
             for index, (text, attribute, state) in enumerate((
                 ("View", "view_label", status.view_state),
                 ("MIDI", "midi_label", status.midi_state),
                 ("Audio", "audio_label", status.audio_state),
+                ("FX", "effects_label", status.fx_state)
             )):
                 if index:
                     add_layout_separator(block_layout)
