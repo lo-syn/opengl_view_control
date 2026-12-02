@@ -157,16 +157,32 @@ class MenuUI:
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(0)
         self.fb_labels = {0: QLabel(), 1: QLabel()}
+        self.fb_fx_labels = {}
         for index, label in enumerate(
             (self.fb_labels[0], self.fb_labels[1])
         ):
             if index:
                 add_layout_separator(status_layout)
+            block = QWidget()
+            block_layout = QHBoxLayout(block)
+            block_layout.setContentsMargins(0, 0, 0, 0)
+            block_layout.setSpacing(0)
             label.setAlignment(
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             )
             label.setIndent(4)
-            status_layout.addWidget(label, 1)
+            block_layout.addWidget(label, 1)
+            add_layout_separator(block_layout)
+            fx_label = QLabel("FX")
+            fx_label.setAlignment(
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+            )
+            fx_label.setStyleSheet(
+                f"background-color: {COLOUR_SCHEME[False]}; padding: 0 6px;"
+            )
+            self.fb_fx_labels[index] = fx_label
+            block_layout.addWidget(fx_label)
+            status_layout.addWidget(block, 1)
         layout.addWidget(self.status_bar)
 
         """ Add Input Status bar, displays the status of view, MIDI, and audio inputs """
@@ -286,7 +302,7 @@ class MenuUI:
     def redraw_status_labels(self):
         """ Redraw the status labels """
         status_labels = [self.status_bar_container.fb0, self.status_bar_container.fb1]
-        for label in status_labels:
+        for index, label in enumerate(status_labels):
             view_state = label.view_state
             midi_state = label.midi_state
             audio_state = label.audio_state
@@ -295,3 +311,6 @@ class MenuUI:
             label.midi_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[midi_state]};")
             label.audio_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[audio_state]};")
             label.fx_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[fx_state]};")
+            self.fb_fx_labels[index].setStyleSheet(
+                f"background-color: {COLOUR_SCHEME[fx_state]}; padding: 0 6px;"
+            )
