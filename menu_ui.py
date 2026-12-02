@@ -129,9 +129,9 @@ class MenuUI:
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
         )
-        window.setFixedSize(680, 420)
+        window.setFixedSize(480, 320)
         window.setStyleSheet(
-            "QWidget { background-color: #000; color: #fff; }"
+            "QWidget { background-color: #000; color: #fff; font-size: 7pt; }"
             "QListWidget { border: 0; }"
             "QListWidget::item { padding: 0 6px; }"
             "QListWidget::item:selected { background-color: #555; color: #fff; }"
@@ -215,9 +215,9 @@ class MenuUI:
             status = StatusBarItem(view_state=None, midi_state=False, audio_state=False, fx_state=False)
             for index, (text, attribute, state) in enumerate((
                 ("View", "view_label", status.view_state),
-                ("MIDI", "midi_label", status.midi_state),
+                ("MIDI->Fb", "midi_label", status.midi_state),
                 ("Audio", "audio_label", status.audio_state),
-                ("FX", "fx_label", status.fx_state)
+                ("MIDI->Fx", "fx_label", status.fx_state)
             )):
                 if index:
                     add_layout_separator(block_layout)
