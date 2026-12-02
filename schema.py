@@ -19,7 +19,7 @@ class StatusBarItem:
     view_state: bool = False
     midi_state: bool = False
     audio_state: bool = False
-    fx_state: bool = (False, False)
+    fx_state: bool = False
 
 @dataclass
 class StatusBarContainer:
