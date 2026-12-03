@@ -1,13 +1,14 @@
 import sys
 import json
-import logging
 from pathlib import Path
+import logging
 
 from handlers.browser import BrowserHandler
 from handlers.effects import EffectShaderHandler
 from handlers.midi import MidiHandler
 from handlers.osc import OscHandler
 from handlers.shader import ShaderHandler
+from handlers.transitions import MixShaderHandler
 from handlers.framebuffer import FrameBufferHandler
 from handlers.video import VideoHandler
 from handlers.isf_parser import ISFParser, ISFHandler
@@ -46,9 +47,11 @@ class DefaultMenu(QWidget):
         self.default_shader_dir = Path(self.app_settings["shaders"]["directory_path"])
         self.default_video_dir = Path(self.app_settings["videos"]["directory_path"])
         self.default_effect_shader_dir = Path(self.app_settings["effect_shaders"]["directory_path"])
+        self.default_mix_shader_dir = Path(self.app_settings["transition_shaders"]["directory_path"])
         self.shader_browser_filter: list[str] = self.app_settings["shaders"]["file_extensions"]
         self.video_browser_filter: list[str] = self.app_settings["videos"]["file_extensions"]
         self.effect_shader_browser_filter: list[str] = self.app_settings["effect_shaders"]["file_extensions"]
+        self.mix_shader_browser_filter: list[str] = self.app_settings["transition_shaders"]["file_extensions"]
 
         self.settings = {
             "enable_midi": SettingsMenuItem(
@@ -76,7 +79,9 @@ class DefaultMenu(QWidget):
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
         self.fx_isf_handler = ISFHandler()
+        self.mix_isf_handler = ISFHandler()
         self.fx_shader_handler = EffectShaderHandler(self.osc_handler)
+        self.mix_shader_handler = MixShaderHandler(self.osc_handler)
 
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
@@ -172,6 +177,16 @@ class DefaultMenu(QWidget):
 
         self.ui.list_widget.setCurrentRow(0)
 
+    def show_transitions(self):
+        self.ui.clear_message_bar()
+        self.current_page = "transitions"
+        self.ui.title.setText("TRANSITIONS")
+        self.ui.list_widget.clear()
+
+        self.browser_handler = BrowserHandler(self.default_mix_shader_dir, self.mix_shader_browser_filter)
+        self.browser_handler.populate(self.ui.list_widget)
+
+        self.ui.list_widget.setCurrentRow(0)
 
     def show_settings(self):
         self.ui.clear_message_bar()
@@ -216,6 +231,8 @@ class DefaultMenu(QWidget):
         elif self.current_page == "videos":
             self.show_effects()
         elif self.current_page == "effects":
+            self.show_transitions()
+        elif self.current_page == "transitions":
             self.show_settings()
         elif self.current_page == "settings":
             self.show_browser()
@@ -224,6 +241,8 @@ class DefaultMenu(QWidget):
         if self.current_page == "browser":
             self.show_settings()
         elif self.current_page == "settings":
+            self.show_transitions()
+        elif self.current_page == "transitions":
             self.show_effects()
         elif self.current_page == "effects":
             self.show_videos()
@@ -308,6 +327,25 @@ class DefaultMenu(QWidget):
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
             return
+        
+        if self.current_page == "transitions":
+            """ Handle selection key press for the current framebuffer """
+            fb = key_letter
+            if fb is None:
+                return
+
+            """ FX Check """
+            if self.midi_handler is None:
+                self.ui.update_message_bar("MIDI handler is not initialized")
+                return
+
+            self.ui.populate_secondary_status_layout(self.mix_isf_handler.create_labels(fb))
+            self.midi_handler.set_destination_mapping("/mix", reset=True)
+            self.midi_handler.set_destination_mapping("/mix", self.mix_isf_handler.isf_inputs[fb])
+            self.ui.update_message_bar(f"Controlling Mix")
+            return
+
+            
 
 
     def load_btn_pressed(self, item: QListWidgetItem, key_no: int):
@@ -419,6 +457,25 @@ class DefaultMenu(QWidget):
             self.fx_shader_handler.send_effect_shader(key_no, effect_path)
             self.ui.update_message_bar(f"Loaded FX shader to fb{key_no}: {effect}")
             return
+        
+        elif self.current_page == "transitions":
+            mix_effect_path = item.data(Qt.ItemDataRole.UserRole)
+            if Path(mix_effect_path).is_dir():
+                return
+            mix_effect = Path(mix_effect_path).name
+
+            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+
+            is_isf, _, isf_metadata = self.isf_parser.parse_file(mix_effect_path)
+            if is_isf:
+                isf_inputs = self.isf_parser.parse_input(isf_metadata)
+                self.mix_isf_handler.isf_inputs[key_no] = isf_inputs
+
+            """ Update the framebuffer label with the load status """
+            self.mix_shader_handler.send_mix_shader(mix_effect_path)
+            self.ui.update_message_bar(f"Loaded Mix shader: {mix_effect}")
+            return
+
 
     def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":

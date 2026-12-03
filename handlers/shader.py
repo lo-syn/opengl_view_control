@@ -1,6 +1,6 @@
 import logging
 
-from .osc import OSC_HOST, OSC_PORT, osc_string, OscHandler
+from .osc import OscHandler
 
 logger = logging.getLogger(__name__)
 

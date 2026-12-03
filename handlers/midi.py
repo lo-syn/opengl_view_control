@@ -12,7 +12,8 @@ MIDI_MAPS: dict[str, Any] = {
     "/fb0": {},
     "/fb1": {},
     "/fb0/fx": {},
-    "/fb1/fx": {}
+    "/fb1/fx": {},
+    "/mix": {}
 }
 
 # Import MIDI related settings from JSON file
@@ -46,7 +47,6 @@ class MidiHandler:
 
     # this is very ugly but works
     def set_destination_mapping(self, midi_target: str, destination_mapping: dict[str, Any] = None, reset: bool = False) -> None:
-        
         if reset:
             self.midi_maps[midi_target] = {}
             return

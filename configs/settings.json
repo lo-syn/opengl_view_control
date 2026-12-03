@@ -43,5 +43,9 @@
     "effect_shaders": {
         "directory_path": "C:\\of_vs2022\\apps\\myApps\\opengl_view\\bin\\data\\EffectShadersISF",
         "file_extensions": [".frag", ".fs"]
+    },
+    "transition_shaders": {
+        "directory_path": "C:\\of_vs2022\\apps\\myApps\\opengl_view\\bin\\data\\TransitionShadersISF",
+        "file_extensions": [".frag", ".fs"]
     }
 }
