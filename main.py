@@ -252,14 +252,14 @@ class DefaultMenu(QWidget):
 
                 if current_status_label.midi_state is True:
                     setattr(current_status_label, "midi_state", False)
-                    self.midi_handler.set_destination_mapping(reset=True)
+                    self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
                     self.ui.clear_message_bar()
                     self.ui.clear_secondary_status_layout()
                     self.ui.redraw_status_labels()
                     return
 
-                self.midi_handler.set_destination_mapping(reset=True)
-                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
+                self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
+                self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
 
                 current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
                 other_fb = 1 if fb == 0 else 0
@@ -277,7 +277,7 @@ class DefaultMenu(QWidget):
             
             """ Set the destination mapping for MIDI and OSC handlers """
             if current_status_label.midi_state is False:
-                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[fb])
+                self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
                 self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
                 setattr(current_status_label, "midi_state", True)
                 self.ui.update_message_bar(f"Controlling fb{fb}")
@@ -303,11 +303,12 @@ class DefaultMenu(QWidget):
                 return
 
             ''' If previous mapping exists, remap'''
-            #if getattr(self.midi_handler, "midi_map", None) and getattr(current_status_label, "midi_state", None) is not True:
-            if getattr(self.midi_handler, "midi_map", None):
+            midi_maps = getattr(self.midi_handler, "midi_maps", None)
+            fx_midi_target = f"/fb{fb}/fx"
+            if midi_maps[fx_midi_target]:
 
-                self.midi_handler.set_destination_mapping(reset=True)
-                self.midi_handler.set_destination_mapping(self.fx_isf_handler.isf_inputs[fb])
+                self.midi_handler.set_destination_mapping(fx_midi_target, reset=True)
+                self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
 
                 current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
                 other_fb = 1 if fb == 0 else 0
@@ -323,13 +324,16 @@ class DefaultMenu(QWidget):
                 return
             
             """ Set the destination mapping for MIDI and OSC handlers """
-            if current_status_label.midi_state is False:
-                self.midi_handler.set_destination_mapping(self.fx_isf_handler.isf_inputs[fb])
+            if current_status_label.fx_state is False:
+                self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
                 self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
-                setattr(current_status_label, "midi_state", True)
+                setattr(current_status_label, "fx_state", True)
+                
+            else:
+                self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
+                self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
                 self.ui.update_message_bar(f"Controlling fb{fb}")
 
-            self.osc_handler.set_current_address(f"/fb{fb}")
             self.ui.redraw_status_labels()
 
 
@@ -382,6 +386,7 @@ class DefaultMenu(QWidget):
             """ If view state is active on selected fb, enable the view """
             if getattr(current_status_label, "view_state", None) is True:
                 self.view_handler.set_view(key_no, enable=True)
+            return
 
         if self.current_page == "videos":
             """ Sends the video filepath via OSC """
@@ -406,6 +411,7 @@ class DefaultMenu(QWidget):
             current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
             if getattr(current_status_label, "view_state", None) is True:
                 self.view_handler.set_view(key_no, enable=True)
+            return
 
         if self.current_page == "effects":
             effect_path = item.data(Qt.ItemDataRole.UserRole)
@@ -431,11 +437,15 @@ class DefaultMenu(QWidget):
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.fx_isf_handler.isf_inputs[key_no] = isf_inputs
+            if getattr(current_status_label, "midi_state", None):
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", reset=True)
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.isf_inputs[key_no])
 
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
             self.fx_shader_handler.send_effect_shader(key_no, effect_path)
             self.ui.update_message_bar(f"Loaded FX shader to fb{key_no}: {effect}")
+            return
 
     def input_btn_pressed(self, key_no: int):
         if self.current_page == "shaders":

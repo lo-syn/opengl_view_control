@@ -49,21 +49,17 @@ class OscHandler:
             logger.error(f"Failed to send OSC message to {self.osc_host}:{self.osc_port}: {e}")
 
     def set_level(
-        self, source: Literal["audio", "midi"], param: str, value: float
+        self, target: str,source: Literal["audio", "midi"], param: str, value: float
     ) -> None:
-        if not self._current_address:
-            logger.warning("Cannot send OSC level without a current address")
-            return
-
         value = max(0.0, min(1.0, value))
-        key = (self._current_address, source, param)
+        key = (target, source, param)
         last_value = self._last_sent_levels.get(key)
         if last_value is not None and abs(value - last_value) < self._level_change_threshold:
             return
 
-        levels = self._levels.setdefault(self._current_address, {})
+        levels = self._levels.setdefault(target, {})
         levels[source] = value
-        self._send_level(self._current_address, param)
+        self._send_level(target, param)
         self._last_sent_levels[key] = value
 
     def set_audio_gain(self, value: float) -> None:
