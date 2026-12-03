@@ -244,46 +244,26 @@ class DefaultMenu(QWidget):
                 return
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
-
-            if getattr(self.midi_handler, "midi_map", None):
-                if self.isf_handler.isf_inputs.get(fb) is None:
-                    self.ui.update_message_bar(f"No ISF inputs for fb{fb}")
-                    return
-
-                if current_status_label.midi_state is True:
-                    setattr(current_status_label, "midi_state", False)
-                    self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
-                    self.ui.clear_message_bar()
-                    self.ui.clear_secondary_status_layout()
-                    self.ui.redraw_status_labels()
-                    return
-
-                self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
-                self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
-
-                current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
-                other_fb = 1 if fb == 0 else 0
-                other_status_label = getattr(
-                    self.ui.status_bar_container, f"fb{other_fb}"
-                )
-
-                setattr(other_status_label, "midi_state", False)
-                setattr(current_status_label, "midi_state", True)
-                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
-                self.ui.update_message_bar(f"Controlling fb{fb}")
+            ''' Check if previous mapping exists'''
+            midi_maps = getattr(self.midi_handler, "midi_maps", None)
+            fb_midi_target = f"/fb{fb}"
+            if midi_maps[fb_midi_target]:
+                self.ui.update_message_bar(f"Previous mapping exists for {fb_midi_target}")
+                self.midi_handler.set_destination_mapping(fb_midi_target, reset=True)
+                setattr(current_status_label, "midi_state", False)
+                self.ui.update_message_bar(f"Reset MIDI->Fb on Fb{fb}")
                 self.ui.redraw_status_labels()
-                self.osc_handler.set_current_address(f"/fb{fb}")
-                return
-            
-            """ Set the destination mapping for MIDI and OSC handlers """
-            if current_status_label.midi_state is False:
-                self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
-                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
-                setattr(current_status_label, "midi_state", True)
-                self.ui.update_message_bar(f"Controlling fb{fb}")
-                self.ui.redraw_status_labels()
-                self.osc_handler.set_current_address(f"/fb{fb}")
-                return
+                return      
+
+            self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
+            self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
+
+            self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
+            self.ui.update_message_bar(f"Controlling Fb{fb}")
+            setattr(current_status_label, "midi_state", True)
+            self.ui.redraw_status_labels()
+            return
+
 
         if self.current_page == "effects":
             """ Handle selection key press for the current framebuffer """
@@ -308,16 +288,16 @@ class DefaultMenu(QWidget):
             midi_maps = getattr(self.midi_handler, "midi_maps", None)
             fx_midi_target = f"/fb{fb}/fx"
             if midi_maps[fx_midi_target]:
-                    self.midi_handler.set_destination_mapping(fx_midi_target, reset=True)
-                    setattr(current_status_label, "fx_state", False)
-                    self.ui.update_message_bar(f"Reset FX on Fb{fb}")
-                    self.ui.redraw_status_labels()
-                    return
+                self.midi_handler.set_destination_mapping(fx_midi_target, reset=True)
+                setattr(current_status_label, "fx_state", False)
+                self.ui.update_message_bar(f"Reset FX on Fb{fb}")
+                self.ui.redraw_status_labels()
+                return
             
             self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
 
             self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
-            self.ui.update_message_bar(f"Controlling fb{fb}")
+            self.ui.update_message_bar(f"Controlling Fb{fb}")
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
             return
