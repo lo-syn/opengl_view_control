@@ -339,10 +339,9 @@ class DefaultMenu(QWidget):
 
             """ If MIDI state is active, map midi inputs for the framebuffer """
             if getattr(current_status_label, "midi_state") is True:
-                self.midi_handler.set_destination_mapping(self.isf_handler.isf_inputs[key_no])
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}", reset=True)
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}",self.isf_handler.isf_inputs[key_no])
                 self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(key_no))
-            #""" Clear the secondary status layout before adding new parameter labels """
-            #self.ui.clear_secondary_status_layout()
 
             if is_isf:
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
@@ -411,6 +410,7 @@ class DefaultMenu(QWidget):
             if getattr(current_status_label, "fx_state", None):
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", reset=True)
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.isf_inputs[key_no])
+                self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(key_no))
 
             self.ui.set_fb_fx_state(key_no, True)
             self.ui.redraw_status_labels()
