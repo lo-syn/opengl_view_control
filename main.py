@@ -236,6 +236,8 @@ class DefaultMenu(QWidget):
             fb = key_letter
             if fb is None:
                 return
+
+            """ Framebuffer Check"""
             if not self.fb_handler.status.get(fb):
                 self.ui.update_message_bar(f"Fb{fb} is not initialized / has no inputs")
                 return
@@ -244,7 +246,8 @@ class DefaultMenu(QWidget):
                 return
 
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
-            ''' Check if previous mapping exists'''
+
+            ''' Check if previous MIDI mapping exists, if it does, reset'''
             midi_maps = getattr(self.midi_handler, "midi_maps", None)
             fb_midi_target = f"/fb{fb}"
             if midi_maps[fb_midi_target]:
@@ -255,6 +258,7 @@ class DefaultMenu(QWidget):
                 self.ui.redraw_status_labels()
                 return      
 
+            """ Set MIDI mapping for the framebuffer """
             self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
             self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
 
@@ -293,7 +297,8 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar(f"Reset FX on Fb{fb}")
                 self.ui.redraw_status_labels()
                 return
-            
+
+            """ Set MIDI mapping for the FX on the framebuffer """
             self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
 
             self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
