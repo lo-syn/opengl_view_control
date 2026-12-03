@@ -287,6 +287,8 @@ class DefaultMenu(QWidget):
             if self.ui.fb_fx_states[fb] is False:
                 self.ui.update_message_bar(f"No FX loaded on Fb{fb}")
                 return
+
+            #TODO: If no fx loaded to fb, return
             
             ''' Check if previous mapping exists'''
             midi_maps = getattr(self.midi_handler, "midi_maps", None)
