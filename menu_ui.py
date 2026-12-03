@@ -129,7 +129,7 @@ class MenuUI:
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
         )
-        window.setFixedSize(480, 320)
+        window.setFixedSize(420, 280)
         window.setStyleSheet(
             "QWidget { background-color: #000; color: #fff; font-size: 7pt; }"
             "QListWidget { border: 0; }"
