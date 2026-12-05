@@ -165,6 +165,32 @@ class MidiTargetIntegrationTests(unittest.TestCase):
         self.assertNotIn("/mix", self.menu.ui.midi_mappings)
         self.assertEqual(self.menu.ui.selected_midi_target, "/fb0")
 
+    def test_reset_mix_keeps_fb0_when_both_views_are_active(self):
+        self.menu.current_page = "transitions"
+        self.menu.mix_shader_handler = Mock()
+        self.menu.view_handler = Mock()
+        item = QListWidgetItem()
+        item.setData(Qt.ItemDataRole.UserRole, "mix.frag")
+
+        for fb0, fb1 in ((True, True), (True, None), (None, True), (None, None)):
+            with self.subTest(fb0=fb0, fb1=fb1):
+                self.menu.current_mix_shader = "mix.frag"
+                self.menu.ui.set_mix_state(True)
+                self.menu.ui.status_bar_container.fb0.view_state = fb0
+                self.menu.ui.status_bar_container.fb1.view_state = fb1
+                self.menu.view_handler.reset_mock()
+
+                self.menu.load_btn_pressed(item, 0)
+
+                self.assertIsNone(self.menu.ui.mix_state)
+                self.assertIs(self.menu.ui.status_bar_container.fb0.view_state, fb0)
+                if fb0 and fb1:
+                    self.assertIsNone(self.menu.ui.status_bar_container.fb1.view_state)
+                    self.menu.view_handler.set_view.assert_called_once_with(1, enable=False)
+                else:
+                    self.assertIs(self.menu.ui.status_bar_container.fb1.view_state, fb1)
+                    self.menu.view_handler.set_view.assert_not_called()
+
     def test_removing_effect_clears_its_mapping(self):
         self.menu.current_page = "effects"
         self.menu.ctrl_btn_pressed(1)

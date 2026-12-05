@@ -516,6 +516,14 @@ class DefaultMenu(QWidget):
                     self.midi_handler.set_destination_mapping("/mix", reset=True)
                 self.ui.remove_midi_mapping("/mix")
                 self.ui.set_mix_state(None)
+
+                """ If both view states active, swap to fb0 """
+                if (self.ui.status_bar_container.fb0.view_state is True
+                        and self.ui.status_bar_container.fb1.view_state is True):
+                    #TODO: this actuallz still pints to fb1
+                    self.view_handler.set_view(0, enable=True)
+                    self.ui.status_bar_container.fb1.view_state = None
+                    self.ui.redraw_status_labels()
                 self.ui.update_message_bar("Reset Mix shader")
                 return
 
@@ -526,6 +534,13 @@ class DefaultMenu(QWidget):
                 self.midi_handler.set_destination_mapping("/mix", reset=True)
                 self.midi_handler.set_destination_mapping("/mix", isf_inputs)
                 self.ui.set_midi_mapping("/mix", self.mix_isf_handler.create_labels(key_no))
+
+            for idx, view_state in enumerate((self.ui.status_bar_container.fb0.view_state,
+                               self.ui.status_bar_container.fb1.view_state)):
+                if view_state is True:
+                    self.view_handler.set_view(idx, enable=True)
+                else:
+                    self.view_handler.set_view(idx, enable=False)
 
             """ Update the framebuffer label with the load status """
             self.mix_shader_handler.send_mix_shader(mix_effect_path)
