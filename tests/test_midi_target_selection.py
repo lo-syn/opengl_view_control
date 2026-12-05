@@ -71,7 +71,18 @@ class MidiTargetSelectionTests(unittest.TestCase):
                 2,
             )
 
+            input_block = self.ui.input_status_layout.itemAt(fb_index * 2).widget()
+            input_labels = [
+                input_block.layout().itemAt(index).widget().text()
+                for index in range(input_block.layout().count())
+            ]
+            self.assertEqual(input_labels, ["Audio"])
+            self.assertIsNone(status.midi_label)
+            self.assertIsNone(status.fx_label)
+
         self.ui.status_bar_container.fb1.view_state = True
+        self.ui.status_bar_container.fb1.midi_state = True
+        self.ui.status_bar_container.fb1.fx_state = True
         self.ui.redraw_status_labels()
         self.assertIn("#5ba872", self.ui.fb_view_labels[1].styleSheet())
 

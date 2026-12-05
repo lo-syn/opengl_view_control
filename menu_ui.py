@@ -311,21 +311,15 @@ class MenuUI:
 
             status = StatusBarItem(view_state=None, midi_state=False, audio_state=False, fx_state=False)
             status.view_label = self.fb_view_labels[i]
-            for index, (text, attribute, state) in enumerate((
-                ("MIDI->Fb", "midi_label", status.midi_state),
-                ("Audio", "audio_label", status.audio_state),
-                ("MIDI->Fx", "fx_label", status.fx_state)
-            )):
-                if index:
-                    add_layout_separator(block_layout)
-                indicator = QLabel(text)
-                indicator.setAlignment(
-                    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-                )
-                indicator.setStyleSheet(f"background-color: {COLOUR_SCHEME[state]};")
-
-                setattr(status, attribute, indicator)
-                block_layout.addWidget(indicator)
+            audio_label = QLabel("Audio")
+            audio_label.setAlignment(
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+            )
+            audio_label.setStyleSheet(
+                f"background-color: {COLOUR_SCHEME[status.audio_state]};"
+            )
+            status.audio_label = audio_label
+            block_layout.addWidget(audio_label)
 
             setattr(self.status_bar_container, f"fb{i}", status)
             self.input_status_layout.addWidget(block, 1)
@@ -483,10 +477,6 @@ class MenuUI:
         status_labels = [self.status_bar_container.fb0, self.status_bar_container.fb1]
         for label in status_labels:
             view_state = label.view_state
-            midi_state = label.midi_state
             audio_state = label.audio_state
-            fx_state = label.fx_state
             label.view_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[view_state]};")
-            label.midi_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[midi_state]};")
             label.audio_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[audio_state]};")
-            label.fx_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[fx_state]};")
