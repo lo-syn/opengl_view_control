@@ -25,8 +25,8 @@
     },
     "midi": {
         "midi_input_name": "nanoKONTROL2 0",
-        "midi_cc_to_osc": [120,121,122,123,124],
-        "midi_audio_gain_cc_to_osc": [16,17,18,19,20]
+        "midi_cc_to_osc": [120,121,122,123,124,125,126,127],
+        "midi_audio_gain_cc_to_osc": [16,17,18,19,20,21,22,23]
     },
     "audio": {
         "file_path": "data/Jook - Growing Together.mp3",

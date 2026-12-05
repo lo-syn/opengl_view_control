@@ -784,9 +784,6 @@ class DefaultMenu(QWidget):
         if self.current_page == "settings":
             self._run_settings_option(name)
             return
-        if self.current_page == "shaders":
-            self.shader_handler.send_shader(name)
-            return
         if self.current_page == "browser":
             try:
                 self.browser_handler.toggle_directory(self.ui.list_widget, item)
