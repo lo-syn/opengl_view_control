@@ -214,6 +214,13 @@ class MenuUI:
         ):
             if index:
                 add_layout_separator(status_layout)
+                self.mix_label = QLabel("MIX")
+                self.mix_label.setAlignment(
+                    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+                )
+                self.set_mix_state(None)
+                status_layout.addWidget(self.mix_label)
+                add_layout_separator(status_layout)
             block = QWidget()
             block_layout = QHBoxLayout(block)
             block_layout.setContentsMargins(0, 0, 0, 0)
@@ -336,6 +343,11 @@ class MenuUI:
         colour = COLOUR_SCHEME[state]
         self.fb_fx_states[fb_index] = state
         label.setStyleSheet(f"background-color: {colour}; padding: 0 6px;")
+
+    def set_mix_state(self, state: bool | None) -> None:
+        self.mix_label.setStyleSheet(
+            f"background-color: {COLOUR_SCHEME[state]}; padding: 0 6px;"
+        )
 
     def update_midi_target(self, text: str) -> None:
         self.midi_target_label.setText(f"MIDI target: {text}" if text else "MIDI target:")

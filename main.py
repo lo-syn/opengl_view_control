@@ -82,6 +82,7 @@ class DefaultMenu(QWidget):
         self.mix_isf_handler = ISFHandler()
         self.fx_shader_handler = EffectShaderHandler(self.osc_handler)
         self.mix_shader_handler = MixShaderHandler(self.osc_handler)
+        self.current_mix_shader: str | None = None
 
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
@@ -341,6 +342,10 @@ class DefaultMenu(QWidget):
             if fb is None:
                 return
 
+            if self.current_mix_shader is None:
+                self.ui.update_message_bar("No Mix shader loaded")
+                return
+
             """ FX Check """
             if self.midi_handler is None:
                 self.ui.update_message_bar("MIDI handler is not initialized")
@@ -483,7 +488,15 @@ class DefaultMenu(QWidget):
                 return
             mix_effect = Path(mix_effect_path).name
 
-            current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
+            if self.current_mix_shader == mix_effect_path:
+                self.mix_shader_handler.send_mix_shader(mix_effect_path, reset=True)
+                self.current_mix_shader = None
+                self.mix_isf_handler.isf_inputs.clear()
+                if self.midi_handler is not None:
+                    self.midi_handler.set_destination_mapping("/mix", reset=True)
+                self.ui.set_mix_state(None)
+                self.ui.update_message_bar("Reset Mix shader")
+                return
 
             is_isf, _, isf_metadata = self.isf_parser.parse_file(mix_effect_path)
             if is_isf:
@@ -492,6 +505,8 @@ class DefaultMenu(QWidget):
 
             """ Update the framebuffer label with the load status """
             self.mix_shader_handler.send_mix_shader(mix_effect_path)
+            self.current_mix_shader = mix_effect_path
+            self.ui.set_mix_state(True)
             self.ui.update_message_bar(f"Loaded Mix shader: {mix_effect}")
             return
 
