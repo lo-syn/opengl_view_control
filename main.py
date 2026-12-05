@@ -275,21 +275,21 @@ class DefaultMenu(QWidget):
             current_status_label = getattr(self.ui.status_bar_container, f"fb{fb}")
 
             ''' Check if previous MIDI mapping exists, if it does, reset'''
-            midi_maps = getattr(self.midi_handler, "midi_maps", None)
             fb_midi_target = f"/fb{fb}"
-            if midi_maps[fb_midi_target]:
+            if current_status_label.midi_state:
                 self.ui.update_message_bar(f"Previous mapping exists for {fb_midi_target}")
                 self.midi_handler.set_destination_mapping(fb_midi_target, reset=True)
                 setattr(current_status_label, "midi_state", False)
+                self.ui.remove_midi_mapping(fb_midi_target)
                 self.ui.update_message_bar(f"Reset MIDI->Fb on Fb{fb}")
                 self.ui.redraw_status_labels()
                 return      
 
             """ Set MIDI mapping for the framebuffer """
             self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
-            self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs[fb])
+            self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs.get(fb, {}))
 
-            self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(fb))
+            self.ui.set_midi_mapping(fb_midi_target, self.isf_handler.create_labels(fb), select=True)
             self.ui.update_message_bar(f"Controlling Fb{fb}")
             setattr(current_status_label, "midi_state", True)
             self.ui.redraw_status_labels()
@@ -318,19 +318,19 @@ class DefaultMenu(QWidget):
             #TODO: If no fx loaded to fb, return
             
             ''' Check if previous mapping exists'''
-            midi_maps = getattr(self.midi_handler, "midi_maps", None)
             fx_midi_target = f"/fb{fb}/fx"
-            if midi_maps[fx_midi_target]:
+            if current_status_label.fx_state:
                 self.midi_handler.set_destination_mapping(fx_midi_target, reset=True)
                 setattr(current_status_label, "fx_state", False)
+                self.ui.remove_midi_mapping(fx_midi_target)
                 self.ui.update_message_bar(f"Reset FX on Fb{fb}")
                 self.ui.redraw_status_labels()
                 return
 
             """ Set MIDI mapping for the FX on the framebuffer """
-            self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs[fb])
+            self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs.get(fb, {}))
 
-            self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(fb))
+            self.ui.set_midi_mapping(fx_midi_target, self.fx_isf_handler.create_labels(fb), select=True)
             self.ui.update_message_bar(f"Controlling Fb{fb}")
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
@@ -351,9 +351,9 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
 
-            self.ui.populate_secondary_status_layout(self.mix_isf_handler.create_labels(fb))
             self.midi_handler.set_destination_mapping("/mix", reset=True)
             self.midi_handler.set_destination_mapping("/mix", self.mix_isf_handler.isf_inputs[fb])
+            self.ui.set_midi_mapping("/mix", self.mix_isf_handler.create_labels(fb), select=True)
             self.ui.update_message_bar(f"Controlling Mix")
             return
 
@@ -382,9 +382,7 @@ class DefaultMenu(QWidget):
                 self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
             status.midi_state = False
             self.ui.redraw_status_labels()
-            self.ui.clear_secondary_status_layout()
-        elif media_type == "video":
-            self.ui.clear_secondary_status_layout()
+            self.ui.remove_midi_mapping(f"/fb{fb}")
         self.ui.update_message_bar(f"Reset fb{fb}")
 
     def load_btn_pressed(self, item: QListWidgetItem, key_no: int):
@@ -406,12 +404,14 @@ class DefaultMenu(QWidget):
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.isf_handler.isf_inputs[key_no] = isf_inputs
+            else:
+                self.isf_handler.isf_inputs.pop(key_no, None)
 
             """ If MIDI state is active, map midi inputs for the framebuffer """
             if getattr(current_status_label, "midi_state") is True:
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}", reset=True)
-                self.midi_handler.set_destination_mapping(f"/fb{key_no}",self.isf_handler.isf_inputs[key_no])
-                self.ui.populate_secondary_status_layout(self.isf_handler.create_labels(key_no))
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}", self.isf_handler.isf_inputs.get(key_no, {}))
+                self.ui.set_midi_mapping(f"/fb{key_no}", self.isf_handler.create_labels(key_no))
 
             if is_isf:
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
@@ -458,6 +458,11 @@ class DefaultMenu(QWidget):
             """ If attempting to load the same effect, reset """
             if getattr(self.fx_shader_handler, "fx_state", {}).get(key_no) == effect:
                 self.ui.update_message_bar(f"Reset FX on fb{key_no}")
+                if current_status_label.fx_state:
+                    if self.midi_handler is not None:
+                        self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", reset=True)
+                    current_status_label.fx_state = False
+                    self.ui.remove_midi_mapping(f"/fb{key_no}/fx")
                 self.ui.set_fb_fx_state(key_no, None)
                 self.fx_shader_handler.load_to_fb(key_no, None)
                 self.ui.redraw_status_labels()
@@ -471,10 +476,12 @@ class DefaultMenu(QWidget):
             if is_isf:
                 isf_inputs = self.isf_parser.parse_input(isf_metadata)
                 self.fx_isf_handler.isf_inputs[key_no] = isf_inputs
+            else:
+                self.fx_isf_handler.isf_inputs.pop(key_no, None)
             if getattr(current_status_label, "fx_state", None):
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", reset=True)
-                self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.isf_inputs[key_no])
-                self.ui.populate_secondary_status_layout(self.fx_isf_handler.create_labels(key_no))
+                self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.isf_inputs.get(key_no, {}))
+                self.ui.set_midi_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.create_labels(key_no))
 
             self.ui.set_fb_fx_state(key_no, True)
             self.ui.redraw_status_labels()
@@ -494,14 +501,18 @@ class DefaultMenu(QWidget):
                 self.mix_isf_handler.isf_inputs.clear()
                 if self.midi_handler is not None:
                     self.midi_handler.set_destination_mapping("/mix", reset=True)
+                self.ui.remove_midi_mapping("/mix")
                 self.ui.set_mix_state(None)
                 self.ui.update_message_bar("Reset Mix shader")
                 return
 
             is_isf, _, isf_metadata = self.isf_parser.parse_file(mix_effect_path)
-            if is_isf:
-                isf_inputs = self.isf_parser.parse_input(isf_metadata)
-                self.mix_isf_handler.isf_inputs[key_no] = isf_inputs
+            isf_inputs = self.isf_parser.parse_input(isf_metadata) if is_isf else {}
+            self.mix_isf_handler.isf_inputs = {0: isf_inputs, 1: isf_inputs}
+            if self.midi_handler is not None and "/mix" in self.ui.midi_mappings:
+                self.midi_handler.set_destination_mapping("/mix", reset=True)
+                self.midi_handler.set_destination_mapping("/mix", isf_inputs)
+                self.ui.set_midi_mapping("/mix", self.mix_isf_handler.create_labels(key_no))
 
             """ Update the framebuffer label with the load status """
             self.mix_shader_handler.send_mix_shader(mix_effect_path)
@@ -563,6 +574,11 @@ class DefaultMenu(QWidget):
         if self.midi_handler is not None:
             self.midi_handler.close_midi_input()
             self.midi_handler = None
+        for status in (self.ui.status_bar_container.fb0, self.ui.status_bar_container.fb1):
+            status.midi_state = False
+            status.fx_state = False
+        self.ui.redraw_status_labels()
+        self.ui.clear_midi_mappings()
         return False
 
     def set_audio_input_enabled(self, enabled: bool) -> bool:

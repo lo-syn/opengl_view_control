@@ -2,7 +2,7 @@ from collections.abc import Callable, Mapping
 from pydoc import text
 
 from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 from dataclasses import asdict
@@ -18,6 +18,22 @@ COLOUR_SCHEME = {
     None: "#484848",
     True: "#5ba872",
     False: "#c95b5b",
+}
+
+MIDI_TARGET_NAMES = {
+    "/fb0": "FB0 SH",
+    "/fb0/fx": "FB0 FX",
+    "/fb1": "FB1 SH",
+    "/fb1/fx": "FB1 FX",
+    "/mix": "Mix",
+}
+
+MIDI_TARGET_BUTTON_NAMES = {
+    "/fb0": "FB0 SH",
+    "/fb0/fx": "FB0 FX",
+    "/fb1": "FB1 SH",
+    "/fb1/fx": "FB1 FX",
+    "/mix": "MIX",
 }
 
 
@@ -42,6 +58,7 @@ class DefaultListWidget(QListWidget):
     input_fb1 = pyqtSignal()
     view_fb0 = pyqtSignal()
     view_fb1 = pyqtSignal()
+    cycle_midi_target = pyqtSignal()
 
     def __init__(self, key_mapping: Mapping[str, str]):
         super().__init__()
@@ -54,6 +71,7 @@ class DefaultListWidget(QListWidget):
             "INPUT_FB1": self.input_fb1.emit,
             "VIEW_FB0": self.view_fb0.emit,
             "VIEW_FB1": self.view_fb1.emit,
+            "CYCLE_MIDI_TARGET": self.cycle_midi_target.emit,
             "RIGHT": self.navigateRight.emit,
             "LEFT": self.navigateLeft.emit,
             "UP": lambda: self._move_current_row(-1),
@@ -90,6 +108,11 @@ class DefaultListWidget(QListWidget):
             self._key_actions[key_value] = handler
             if action in ("LOAD_TO_FB0", "LOAD_TO_FB1"):
                 self._load_keys[key_value] = int(action[-1])
+
+        self.midi_cycle_key = key_mapping.get("CYCLE_MIDI_TARGET")
+        if "CYCLE_MIDI_TARGET" not in key_mapping and Qt.Key.Key_F6.value not in self._key_actions:
+            self._key_actions[Qt.Key.Key_F6.value] = self.cycle_midi_target.emit
+            self.midi_cycle_key = "Key_F6"
 
     def set_load_hold_enabled(self, enabled: bool) -> None:
         self._cancel_pending_loads()
@@ -293,6 +316,23 @@ class MenuUI:
 
         layout.addWidget(self.input_status_bar)
 
+        self.midi_mappings: dict[str, list[str]] = {}
+        self.selected_midi_target: str | None = None
+        self.midi_target_buttons: dict[str, QPushButton] = {}
+        target_bar = QWidget()
+        target_layout = QHBoxLayout(target_bar)
+        target_layout.setContentsMargins(0, 0, 0, 0)
+        target_layout.setSpacing(2)
+        for target, name in MIDI_TARGET_NAMES.items():
+            button = QPushButton(name)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda checked=False, target=target: self.select_midi_target(target))
+            description = name.replace("SH", "Shader")
+            button.setToolTip(f"Show {description} MIDI parameters")
+            self.midi_target_buttons[target] = button
+            target_layout.addWidget(button, 1)
+        layout.addWidget(target_bar)
+
         """ Add secondary status bar; can be updated with misc parameters """
         self.secondary_status_bar = QWidget()
         self.secondary_status_bar.setMinimumHeight(28)
@@ -302,7 +342,7 @@ class MenuUI:
         self.secondary_status_layout = QHBoxLayout(self.secondary_status_bar)
         self.secondary_status_layout.setContentsMargins(0, 0, 0, 0)
         self.secondary_status_layout.setSpacing(0)
-        self.midi_target_label = QLabel("MIDI target:")
+        self.midi_target_label = QLabel("No active mappings")
         self.midi_target_label.setAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
@@ -311,6 +351,10 @@ class MenuUI:
         layout.addWidget(self.secondary_status_bar)
 
         self.list_widget = DefaultListWidget(key_mapping)
+        self.list_widget.cycle_midi_target.connect(self.cycle_midi_target)
+        if self.list_widget.midi_cycle_key:
+            shortcut = self.list_widget.midi_cycle_key.removeprefix("Key_")
+            self.midi_target_label.setToolTip(f"Press {shortcut} to cycle active MIDI mappings")
         self.list_widget.setSpacing(3)
         layout.addWidget(self.list_widget)
 
@@ -324,6 +368,7 @@ class MenuUI:
             f"QLabel {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; padding: 4px 6px; }}"
         )
         layout.addWidget(self.message_bar)
+        self._refresh_midi_target_view()
 
     def clear_message_bar(self):
         self.message_bar.clear()
@@ -349,8 +394,56 @@ class MenuUI:
             f"background-color: {COLOUR_SCHEME[state]}; padding: 0 6px;"
         )
 
-    def update_midi_target(self, text: str) -> None:
-        self.midi_target_label.setText(f"MIDI target: {text}" if text else "MIDI target:")
+    def set_midi_mapping(self, target: str, labels: list[str], select: bool = False) -> None:
+        self.midi_mappings[target] = labels
+        if select or self.selected_midi_target is None:
+            self.selected_midi_target = target
+        self._refresh_midi_target_view()
+
+    def remove_midi_mapping(self, target: str) -> None:
+        self.midi_mappings.pop(target, None)
+        if self.selected_midi_target == target:
+            self.selected_midi_target = next(
+                (name for name in MIDI_TARGET_NAMES if name in self.midi_mappings), None
+            )
+        self._refresh_midi_target_view()
+
+    def clear_midi_mappings(self) -> None:
+        self.midi_mappings.clear()
+        self.selected_midi_target = None
+        self._refresh_midi_target_view()
+
+    def select_midi_target(self, target: str) -> None:
+        if target in self.midi_mappings:
+            self.selected_midi_target = target
+            self._refresh_midi_target_view()
+
+    def cycle_midi_target(self) -> None:
+        active = [target for target in MIDI_TARGET_NAMES if target in self.midi_mappings]
+        if active:
+            index = active.index(self.selected_midi_target) if self.selected_midi_target in active else -1
+            self.select_midi_target(active[(index + 1) % len(active)])
+
+    def _refresh_midi_target_view(self) -> None:
+        for target, button in self.midi_target_buttons.items():
+            active = target in self.midi_mappings
+            selected = target == self.selected_midi_target
+            button.setEnabled(active)
+            #button.setText(f"{MIDI_TARGET_BUTTON_NAMES[target]} {'ON' if active else 'OFF'}")
+            colour = COLOUR_SCHEME[True] if active else COLOUR_SCHEME[None]
+            border = "#fff" if selected else colour
+            button.setStyleSheet(
+                f"QPushButton {{ background-color: {colour}; color: #fff; "
+                f"border: 1px solid {border}; padding: 2px 0; }}"
+            )
+        target = self.selected_midi_target
+        shortcut = self.list_widget.midi_cycle_key
+        shortcut_hint = f" [{shortcut.removeprefix('Key_')}]" if shortcut else ""
+        self.midi_target_label.setText(
+            f"View: {MIDI_TARGET_NAMES[target]}{shortcut_hint}" if target else "No active mappings"
+        )
+        labels = self.midi_mappings[target] if target else []
+        self.populate_secondary_status_layout(labels or (["No parameters"] if target else []))
 
     def clear_secondary_status_layout(self):
         while self.secondary_status_layout.count() > 1:

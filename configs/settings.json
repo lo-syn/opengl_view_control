@@ -4,6 +4,7 @@
         "LOAD_TO_FB1": "Key_Plus",
         "CTRL_FB0": "Key_Asterisk",
         "CTRL_FB1": "Key_PageUp",
+        "CYCLE_MIDI_TARGET": "Key_F6",
         "INPUT_FB0": "Key_Slash",
         "INPUT_FB1": "Key_Up",
         "VIEW_FB0": "Key_Right",
