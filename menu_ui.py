@@ -246,6 +246,8 @@ class MenuUI:
                 status_layout.addWidget(self.mix_label)
                 add_layout_separator(status_layout)
             block = QWidget()
+            border_colour = "#8000ff" if index == 0 else "#ff8800"
+            block.setStyleSheet(f"border: 1px solid {border_colour};")
             block_layout = QHBoxLayout(block)
             block_layout.setContentsMargins(0, 0, 0, 0)
             block_layout.setSpacing(0)
