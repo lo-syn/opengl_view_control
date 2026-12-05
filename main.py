@@ -353,6 +353,7 @@ class DefaultMenu(QWidget):
 
             ''' Check if previous mapping exists'''
             mix_midi_target = f"/mix"
+            
 
             #mix_state = getattr(self.ui, "mix_state")
             ##if mix_state:
@@ -552,9 +553,12 @@ class DefaultMenu(QWidget):
             self.ui.redraw_status_labels()
             return
 
-        setattr(other_status_label, "view_state", None)
+        """ If mix state is not active, ensure the other framebuffer's view is disabled """
+        if self.ui.mix_state is not True:
+            setattr(other_status_label, "view_state", None)
+            self.view_handler.set_view(other_fb, enable=False)
+
         setattr(current_status_label, "view_state", True)
-        self.view_handler.set_view(other_fb, enable=False)
         self.view_handler.set_view(key_no, enable=True)
         self.ui.redraw_status_labels()
         #TODO: add video start if video is loaded
