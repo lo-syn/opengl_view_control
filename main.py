@@ -351,9 +351,21 @@ class DefaultMenu(QWidget):
                 self.ui.update_message_bar("MIDI handler is not initialized")
                 return
 
-            self.midi_handler.set_destination_mapping("/mix", reset=True)
-            self.midi_handler.set_destination_mapping("/mix", self.mix_isf_handler.isf_inputs[fb])
-            self.ui.set_midi_mapping("/mix", self.mix_isf_handler.create_labels(fb), select=True)
+            ''' Check if previous mapping exists'''
+            mix_midi_target = f"/mix"
+
+            #mix_state = getattr(self.ui, "mix_state")
+            ##if mix_state:
+            #   self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
+            #    self.ui.set_mix_state(None)
+            #    self.ui.remove_midi_mapping(mix_midi_target)
+            #    self.ui.update_message_bar(f"Reset Mix Shader")
+            #    self.ui.redraw_status_labels()
+           #     return
+
+            self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
+            self.midi_handler.set_destination_mapping(mix_midi_target, self.mix_isf_handler.isf_inputs[fb])
+            self.ui.set_midi_mapping(mix_midi_target, self.mix_isf_handler.create_labels(fb), select=True)
             self.ui.update_message_bar(f"Controlling Mix")
             return
 

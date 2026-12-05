@@ -23,9 +23,9 @@ COLOUR_SCHEME = {
 MIDI_TARGET_NAMES = {
     "/fb0": "FB0 SH",
     "/fb0/fx": "FB0 FX",
+    "/mix": "MIX",
     "/fb1": "FB1 SH",
     "/fb1/fx": "FB1 FX",
-    "/mix": "Mix",
 }
 
 MIDI_TARGET_BUTTON_NAMES = {
@@ -233,6 +233,7 @@ class MenuUI:
         self.fb_view_labels = {}
         self.fb_fx_labels = {}
         self.fb_fx_states: dict[int, bool | None] = {0: None, 1: None}
+        self.mix_state: bool | None = None,
         for index, label in enumerate(
             (self.fb_labels[0], self.fb_labels[1])
         ):
@@ -400,6 +401,7 @@ class MenuUI:
         label.setStyleSheet(f"background-color: {colour}; padding: 0 6px;")
 
     def set_mix_state(self, state: bool | None) -> None:
+        self.mix_state = state
         self.mix_label.setStyleSheet(
             f"background-color: {COLOUR_SCHEME[state]}; padding: 0 6px;"
         )
