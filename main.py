@@ -355,14 +355,14 @@ class DefaultMenu(QWidget):
             mix_midi_target = f"/mix"
             
 
-            #mix_state = getattr(self.ui, "mix_state")
-            ##if mix_state:
-            #   self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
+            #mix_state = getattr(self.midi_handler, "mixstate")
+            #if mix_state:
+            #    self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
             #    self.ui.set_mix_state(None)
             #    self.ui.remove_midi_mapping(mix_midi_target)
             #    self.ui.update_message_bar(f"Reset Mix Shader")
             #    self.ui.redraw_status_labels()
-           #     return
+            #    return
 
             self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
             self.midi_handler.set_destination_mapping(mix_midi_target, self.mix_isf_handler.isf_inputs[fb])
@@ -522,6 +522,7 @@ class DefaultMenu(QWidget):
                         and self.ui.status_bar_container.fb1.view_state is True):
                     #TODO: this actuallz still pints to fb1
                     self.view_handler.set_view(0, enable=True)
+                    self.view_handler.set_view(1, enable=False)
                     self.ui.status_bar_container.fb1.view_state = None
                     self.ui.redraw_status_labels()
                 self.ui.update_message_bar("Reset Mix shader")
