@@ -52,6 +52,29 @@ class MidiTargetSelectionTests(unittest.TestCase):
         self.assertEqual(self.ui.midi_target_label.text(), "No active mappings")
         self.assertEqual(self.ui.secondary_status_layout.count(), 1)
 
+    def test_view_state_labels_are_next_to_each_framebuffer_fx_label(self):
+        for fb_index in range(2):
+            status = getattr(self.ui.status_bar_container, f"fb{fb_index}")
+            view_label = status.view_label
+            framebuffer_block = self.ui.fb_labels[fb_index].parentWidget()
+            block_layout = framebuffer_block.layout()
+
+            self.assertIs(view_label.parentWidget(), framebuffer_block)
+            self.assertEqual(view_label.text(), "View")
+            self.assertGreaterEqual(
+                view_label.minimumWidth(),
+                view_label.fontMetrics().horizontalAdvance("View") + 16,
+            )
+            self.assertEqual(
+                block_layout.indexOf(self.ui.fb_fx_labels[fb_index])
+                - block_layout.indexOf(view_label),
+                2,
+            )
+
+        self.ui.status_bar_container.fb1.view_state = True
+        self.ui.redraw_status_labels()
+        self.assertIn("#5ba872", self.ui.fb_view_labels[1].styleSheet())
+
     def test_configured_cycle_key_and_f6_conflict(self):
         configured_window = QWidget()
         configured = MenuUI(configured_window, {"CYCLE_MIDI_TARGET": "Key_F7"})

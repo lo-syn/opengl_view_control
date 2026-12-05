@@ -230,6 +230,7 @@ class MenuUI:
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(0)
         self.fb_labels = {0: QLabel(), 1: QLabel()}
+        self.fb_view_labels = {}
         self.fb_fx_labels = {}
         self.fb_fx_states: dict[int, bool | None] = {0: None, 1: None}
         for index, label in enumerate(
@@ -254,6 +255,19 @@ class MenuUI:
             label.setIndent(4)
             block_layout.addWidget(label, 1)
             add_layout_separator(block_layout)
+            view_label = QLabel("View")
+            view_label.setAlignment(
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+            )
+            view_label.setStyleSheet(
+                f"background-color: {COLOUR_SCHEME[None]}; padding: 0 6px;"
+            )
+            view_label.setMinimumWidth(
+                view_label.fontMetrics().horizontalAdvance("View") + 6
+            )
+            self.fb_view_labels[index] = view_label
+            block_layout.addWidget(view_label)
+            add_layout_separator(block_layout)
             fx_label = QLabel("FX")
             fx_label.setAlignment(
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
@@ -266,7 +280,7 @@ class MenuUI:
             status_layout.addWidget(block, 1)
         layout.addWidget(self.status_bar)
 
-        """ Add Input Status bar, displays the status of view, MIDI, and audio inputs """
+        """ Add Input Status bar, displays the status of MIDI and audio inputs """
         self.input_status_bar = QWidget()
         self.input_status_bar.setMinimumHeight(28)
         self.input_status_bar.setStyleSheet(
@@ -294,8 +308,8 @@ class MenuUI:
             label.setStyleSheet("QLabel { padding: 4px 6px; }")
 
             status = StatusBarItem(view_state=None, midi_state=False, audio_state=False, fx_state=False)
+            status.view_label = self.fb_view_labels[i]
             for index, (text, attribute, state) in enumerate((
-                ("View", "view_label", status.view_state),
                 ("MIDI->Fb", "midi_label", status.midi_state),
                 ("Audio", "audio_label", status.audio_state),
                 ("MIDI->Fx", "fx_label", status.fx_state)
