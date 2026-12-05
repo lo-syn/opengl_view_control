@@ -104,6 +104,7 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.navigateRight.connect(self.navigate_right)
         self.ui.list_widget.load_to_fb0.connect(lambda item: self.load_btn_pressed(item, 0))
         self.ui.list_widget.load_to_fb1.connect(lambda item: self.load_btn_pressed(item, 1))
+        self.ui.list_widget.reset_load.connect(self.reset_load)
         self.ui.list_widget.ctrl_fb0.connect(lambda:self.ctrl_btn_pressed(0))
         self.ui.list_widget.ctrl_fb1.connect(lambda:self.ctrl_btn_pressed(1))
         self.ui.list_widget.input_fb0.connect(lambda:self.input_btn_pressed(0))
@@ -144,6 +145,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         """ Show shader menu """
         self.current_page = "shaders"
+        self.ui.list_widget.set_load_hold_enabled(True)
         self.ui.title.setText("SHADER")
         self.ui.list_widget.clear()
 
@@ -158,6 +160,7 @@ class DefaultMenu(QWidget):
     def show_videos(self):
         self.ui.clear_message_bar()
         self.current_page = "videos"
+        self.ui.list_widget.set_load_hold_enabled(True)
         self.ui.title.setText("VIDEOS")
         self.ui.list_widget.clear()
 
@@ -169,6 +172,7 @@ class DefaultMenu(QWidget):
     def show_effects(self):
         self.ui.clear_message_bar()
         self.current_page = "effects"
+        self.ui.list_widget.set_load_hold_enabled(False)
         self.ui.title.setText("EFFECTS")
         self.ui.list_widget.clear()
 
@@ -180,6 +184,7 @@ class DefaultMenu(QWidget):
     def show_transitions(self):
         self.ui.clear_message_bar()
         self.current_page = "transitions"
+        self.ui.list_widget.set_load_hold_enabled(False)
         self.ui.title.setText("TRANSITIONS")
         self.ui.list_widget.clear()
 
@@ -192,6 +197,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         # Show settings menu
         self.current_page = "settings"
+        self.ui.list_widget.set_load_hold_enabled(False)
         self.ui.title.setText("SETTINGS")
         self.ui.list_widget.clear()
         self._populate_menu(self.settings)
@@ -202,6 +208,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         # Show browser menu
         self.current_page = "browser"
+        self.ui.list_widget.set_load_hold_enabled(False)
         self.ui.title.setText("BROWSER")
         try:
             self.browser_handler.populate(self.ui.list_widget)
@@ -348,6 +355,33 @@ class DefaultMenu(QWidget):
             
 
 
+    def reset_load(self, fb: int):
+        if self.current_page not in ("shaders", "videos"):
+            return
+
+        media_type = self.fb_handler.media_type[fb]
+        if media_type == "shader":
+            self.shader_handler.send_shader(fb, "", reset=True)
+        elif media_type == "video":
+            self.video_handler.send_video(fb, "", reset=True)
+        else:
+            self.ui.update_message_bar(f"No shader or video loaded on fb{fb}")
+            return
+
+        self.fb_handler.clear_fb(fb)
+        self.ui.update_fb_status(self.fb_handler.status)
+        self.isf_handler.isf_inputs.pop(fb, None)
+        status = getattr(self.ui.status_bar_container, f"fb{fb}")
+        if status.midi_state:
+            if self.midi_handler is not None:
+                self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
+            status.midi_state = False
+            self.ui.redraw_status_labels()
+            self.ui.clear_secondary_status_layout()
+        elif media_type == "video":
+            self.ui.clear_secondary_status_layout()
+        self.ui.update_message_bar(f"Reset fb{fb}")
+
     def load_btn_pressed(self, item: QListWidgetItem, key_no: int):
         if self.current_page == "shaders":
             """ Sets the shader to the specified framebuffer """
@@ -359,18 +393,9 @@ class DefaultMenu(QWidget):
             current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")
 
             """ Update the framebuffer label with the load status """
-            self.fb_handler.load_to_fb(key_no, shader)
+            self.fb_handler.load_to_fb(key_no, shader, "shader")
             self.ui.update_fb_status(self.fb_handler.status)
 
-            """ If attempting to load the same shader, reset """
-            if not getattr(self.fb_handler, "status", {}).get(key_no):
-                if self.isf_handler.isf_inputs.get(key_no):
-                    del self.isf_handler.isf_inputs[key_no]
-                    self.ui.clear_secondary_status_layout()
-                    self.ui.update_message_bar(f"Reset fb{key_no}")
-                    self.shader_handler.send_shader(key_no, shader_path, reset=True)
-                    return
-                
             """ Check if the shader is an ISF shader and parse its metadata """
             is_isf, _, isf_metadata = self.isf_parser.parse_file(shader_path)
             if is_isf:
@@ -407,15 +432,9 @@ class DefaultMenu(QWidget):
             video = Path(video_path).name
 
             """ Update the framebuffer label with the load status """
-            self.fb_handler.load_to_fb(key_no, video)
+            self.fb_handler.load_to_fb(key_no, video, "video")
             self.ui.update_fb_status(self.fb_handler.status)
 
-            """ If attempting to load the same video, reset """
-            if not getattr(self.fb_handler, "status", {}).get(key_no):
-                self.ui.clear_secondary_status_layout()
-                self.ui.update_message_bar(f"Reset fb{key_no}")
-                self.video_handler.send_video(key_no, None, reset=True)
-                return
             self.video_handler.send_video(key_no, video_path)
             """ If view state is active on selected fb, enable the view """
             current_status_label = getattr(self.ui.status_bar_container, f"fb{key_no}")

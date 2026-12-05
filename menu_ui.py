@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping
 from pydoc import text
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
@@ -37,6 +37,7 @@ class DefaultListWidget(QListWidget):
     ctrl_fb1 = pyqtSignal()
     load_to_fb0 = pyqtSignal(QListWidgetItem)
     load_to_fb1 = pyqtSignal(QListWidgetItem)
+    reset_load = pyqtSignal(int)
     input_fb0 = pyqtSignal()
     input_fb1 = pyqtSignal()
     view_fb0 = pyqtSignal()
@@ -66,6 +67,9 @@ class DefaultListWidget(QListWidget):
                 (Qt.Key.Key_Return.value, Qt.Key.Key_Enter.value)
             )
         self._key_actions: dict[int, Callable[[], None]] = {}
+        self._load_keys: dict[int, int] = {}
+        self._load_hold_enabled = False
+        self._pending_loads: dict[int, tuple[QTimer, QPersistentModelIndex]] = {}
 
         for action, key_name in key_mapping.items():
             try:
@@ -84,6 +88,18 @@ class DefaultListWidget(QListWidget):
                 raise ValueError(f"{key_name!r} is mapped to more than one action")
 
             self._key_actions[key_value] = handler
+            if action in ("LOAD_TO_FB0", "LOAD_TO_FB1"):
+                self._load_keys[key_value] = int(action[-1])
+
+    def set_load_hold_enabled(self, enabled: bool) -> None:
+        self._cancel_pending_loads()
+        self._load_hold_enabled = enabled
+
+    def _cancel_pending_loads(self) -> None:
+        for timer, _ in self._pending_loads.values():
+            timer.stop()
+            timer.deleteLater()
+        self._pending_loads.clear()
 
     def _emit_current_item(
         self, emit: Callable[[QListWidgetItem], None]
@@ -101,6 +117,20 @@ class DefaultListWidget(QListWidget):
 
     def keyPressEvent(self, event: QKeyEvent):
         """ Handle key press events and trigger the corresponding actions """
+        fb = self._load_keys.get(event.key())
+        if self._load_hold_enabled and fb is not None:
+            if not event.isAutoRepeat() and event.key() not in self._pending_loads:
+                timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.setTimerType(Qt.TimerType.PreciseTimer)
+                timer.timeout.connect(lambda: self.reset_load.emit(fb))
+                self._pending_loads[event.key()] = (
+                    timer, QPersistentModelIndex(self.currentIndex())
+                )
+                timer.start(600)
+            event.accept()
+            return
+
         if event.key() == Qt.Key.Key_Escape:
             self.closeRequested.emit()
             event.accept()
@@ -120,6 +150,26 @@ class DefaultListWidget(QListWidget):
             return
 
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent):
+        if event.key() in self._pending_loads:
+            if not event.isAutoRepeat():
+                timer, index = self._pending_loads.pop(event.key())
+                short_press = timer.isActive()
+                timer.stop()
+                timer.deleteLater()
+                if short_press and index.isValid():
+                    item = self.itemFromIndex(QModelIndex(index))
+                    if item is not None:
+                        fb = self._load_keys[event.key()]
+                        (self.load_to_fb0 if fb == 0 else self.load_to_fb1).emit(item)
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
+
+    def focusOutEvent(self, event):
+        self._cancel_pending_loads()
+        super().focusOutEvent(event)
 
 
 class MenuUI:
