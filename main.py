@@ -354,15 +354,14 @@ class DefaultMenu(QWidget):
             ''' Check if previous mapping exists'''
             mix_midi_target = f"/mix"
             
-
-            #mix_state = getattr(self.midi_handler, "mixstate")
-            #if mix_state:
-            #    self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
-            #    self.ui.set_mix_state(None)
-            #    self.ui.remove_midi_mapping(mix_midi_target)
-            #    self.ui.update_message_bar(f"Reset Mix Shader")
-            #    self.ui.redraw_status_labels()
-            #    return
+            """ Check if mix has midi map, therefore is loaded """
+            mix_midi_map = getattr(self.midi_handler, "midi_maps")
+            if mix_midi_map.get(mix_midi_target):
+                self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
+                self.ui.remove_midi_mapping(mix_midi_target)
+                self.ui.update_message_bar(f"Unmap Mix Shader")
+                self.ui.redraw_status_labels()
+                return
 
             self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
             self.midi_handler.set_destination_mapping(mix_midi_target, self.mix_isf_handler.isf_inputs[fb])
