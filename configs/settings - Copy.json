@@ -1,0 +1,51 @@
+{
+    "key_mapping": {
+        "LOAD_TO_FB0": "Key_Minus",
+        "LOAD_TO_FB1": "Key_Plus",
+        "CTRL_FB0": "Key_Asterisk",
+        "CTRL_FB1": "Key_PageUp",
+        "INPUT_FB0": "Key_Slash",
+        "INPUT_FB1": "Key_Up",
+        "VIEW_FB0": "Key_Right",
+        "VIEW_FB1": "Key_PageDown",
+        "RIGHT": "Key_Insert",
+        "LEFT": "Key_Left",
+        "UP": "Key_Down",
+        "DOWN": "Key_End",
+        "ENTER": "Key_Enter"
+    },
+    "shaders": {
+        "directory_path": "mnt\\usb\\Shaders\\ShadersISF",
+        "file_extensions": [".frag", ".fs"]
+    },
+    "videos": {
+        "directory_path": "mnt\\usb\\apps\\myApps\\opengl_view\\bin\\data\\Videos",
+        "file_extensions": [".mp4", ".mov", ".avi", ".frag", ".fs"]
+    },
+    "midi": {
+        "midi_input_name": "nanoKONTROL2 0",
+        "midi_cc_to_osc": [120,121,122,123,124],
+        "midi_audio_gain_cc_to_osc": [16,17,18,19,20]
+    },
+    "audio": {
+        "file_path": "data/Jook - Growing Together.mp3",
+        "bluetooth": {
+            "input": {
+                "device_name": "Laurence's S23",
+                "pulseaudio_input_device": "bluez_source.f8_5b_6e_c1_75_d8.a2dp_source"
+            },
+            "output": {
+                "device_name": "Laurence's S23",
+                "pulseaudio_output_device": "bluez_sink.f8_5b_6e_c1_75_d8.a2dp_sink"
+            }
+        }
+    },
+    "effect_shaders": {
+        "directory_path": "mnt\\usb\\Shaders\\EffectShadersISF",
+        "file_extensions": [".frag", ".fs"]
+    },
+    "transition_shaders": {
+        "directory_path": "mnt\\usb\\Shaders\\TransitionShadersISF",
+        "file_extensions": [".frag", ".fs"]
+    }
+}
