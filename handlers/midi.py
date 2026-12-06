@@ -29,7 +29,8 @@ class MidiHandler:
         self.midi_input_name = MIDI_INPUT_NAME
         self.midi_input = None
         self.osc_handler = osc_handler
-        self.midi_maps = MIDI_MAPS.copy()
+        self.midi_maps: dict[str, dict[int, str]] = {target: {} for target in MIDI_MAPS}
+        self.audio_gain_maps: dict[str, dict[int, str]] = {target: {} for target in MIDI_MAPS}
 
     def open_midi_input(self):
         if self.midi_input is not None:
@@ -45,18 +46,26 @@ class MidiHandler:
             self.midi_input.close()
             self.midi_input = None
 
-    # this is very ugly but works
-    def set_destination_mapping(self, midi_target: str, destination_mapping: dict[str, Any] = None, reset: bool = False) -> None:
+    def set_destination_mapping(self, midi_target: str, destination_mapping: dict[str, Any] | None = None, reset: bool = False) -> None:
         if reset:
             self.midi_maps[midi_target] = {}
+            self.audio_gain_maps[midi_target] = {}
+            self.osc_handler.clear_target_levels(midi_target)
             return
 
+        if destination_mapping is None:
+            raise ValueError("A destination mapping is required")
         for idx, param in enumerate(destination_mapping.values()):
-            if isinstance(param, ISFInput):
+            if isinstance(param, ISFInput) and param.name is not None:
+                if idx >= min(len(MIDI_CC_TO_OSC), len(MIDI_AUDIO_GAIN_CC_TO_OSC)):
+                    break
                 self.midi_maps[midi_target][MIDI_CC_TO_OSC[idx]] = param.name
-                self.midi_maps[midi_target][MIDI_AUDIO_GAIN_CC_TO_OSC[idx]] = param.name
+                self.audio_gain_maps[midi_target][MIDI_AUDIO_GAIN_CC_TO_OSC[idx]] = param.name
 
-    def read_midi(self):
+    def read_midi(self, selected_target: str | None = None):
+        """Keep parameter CC routing; gain CCs bind FULL to the highlighted target."""
+        if self.midi_input is None:
+            return
         for message in self.midi_input.iter_pending():
             if message.type != "control_change":
                 continue
@@ -65,9 +74,10 @@ class MidiHandler:
                 if message.control in mapping:
                     self.osc_handler.set_level(midi_target, 'midi', mapping[message.control], value)
 
-            if message.control in MIDI_AUDIO_GAIN_CC_TO_OSC:
-                address = MIDI_AUDIO_GAIN_CC_TO_OSC[MIDI_AUDIO_GAIN_CC_TO_OSC.index(message.control)]
-                self.osc_handler.set_audio_gain(midi_target, value)
+            if selected_target is not None:
+                param = self.audio_gain_maps.get(selected_target, {}).get(message.control)
+                if param is not None:
+                    self.osc_handler.set_audio_gain(selected_target, param, value)
 
     def read_midi_messages(self):
         if self.midi_input is not None:

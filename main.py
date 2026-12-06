@@ -89,6 +89,8 @@ class DefaultMenu(QWidget):
         self.audio_output_index = 0
         self.audio_engine_enabled = False
         self._audio_engine_closed = False
+        self.audio_timer = QTimer(self)
+        self.audio_timer.timeout.connect(self.read_audio)
 
         self.ui = MenuUI(self, self.app_settings["key_mapping"])
         self.ui.update_fb_status(self.fb_handler.status)
@@ -586,7 +588,9 @@ class DefaultMenu(QWidget):
 
             self.midi_handler = midi_handler
             self.midi_timer = QTimer(self)
-            self.midi_timer.timeout.connect(self.midi_handler.read_midi)
+            self.midi_timer.timeout.connect(
+                lambda: self.midi_handler.read_midi(self.ui.selected_midi_target)
+            )
             self.midi_timer.start(5)
 
             return True
@@ -598,6 +602,8 @@ class DefaultMenu(QWidget):
         # Handles disabling MIDI input
         if self.midi_handler is not None:
             self.midi_handler.close_midi_input()
+            for target in self.midi_handler.midi_maps:
+                self.midi_handler.set_destination_mapping(target, reset=True)
             self.midi_handler = None
         for status in (self.ui.status_bar_container.fb0, self.ui.status_bar_container.fb1):
             status.midi_state = False
@@ -669,6 +675,9 @@ class DefaultMenu(QWidget):
 
     def set_audio_engine_enabled(self, enabled: bool) -> bool:
         if not enabled:
+            self.audio_timer.stop()
+            self.audio_handler.stop_receiver()
+            self.osc_handler.set_audio_full(0.0)
             if not self._audio_engine_closed:
                 self.audio_handler.engine.close()
                 self._audio_engine_closed = True
@@ -706,9 +715,13 @@ class DefaultMenu(QWidget):
             if input_name is None or output_name is None:
                 raise RuntimeError("The selected audio device is no longer available")
 
+            self.audio_handler.start_receiver()
             self.audio_handler.engine.setup_devices(input_name, output_name)
         except (ImportError, OSError, RuntimeError, ValueError) as error:
             logger.exception("Could not start the audio engine")
+            self.audio_timer.stop()
+            self.audio_handler.stop_receiver()
+            self.osc_handler.set_audio_full(0.0)
             if not self._audio_engine_closed:
                 self.audio_handler.engine.close()
                 self._audio_engine_closed = True
@@ -718,11 +731,23 @@ class DefaultMenu(QWidget):
             return False
 
         self.audio_engine_enabled = True
+        self.audio_timer.start(5)
         self._set_audio_status(True)
         self.ui.update_message_bar(
             f"Audio active: {input_name} -> {output_name}"
         )
         return True
+
+    def read_audio(self) -> None:
+        try:
+            levels = self.audio_handler.read_levels()
+        except OSError as error:
+            logger.exception("Could not receive audio levels")
+            self.set_audio_engine_enabled(False)
+            self.ui.update_message_bar(f"Could not receive audio: {error}")
+            return
+        if levels is not None:
+            self.osc_handler.set_audio_full(levels[0])
 
     def _create_settings_row(
         self, name: str, menu_item: DefaultMenuItem
@@ -804,10 +829,7 @@ class DefaultMenu(QWidget):
         logger.info("Application closing - cleaning up resources...")
 
         self.set_midi_enabled(False)
-        self.audio_handler.engine.close()
-        self._audio_engine_closed = True
-        self.audio_engine_enabled = False
-        self._set_audio_status(False)
+        self.set_audio_engine_enabled(False)
         
         # Close OSC socket
         self.osc_handler.udp_socket.close()
