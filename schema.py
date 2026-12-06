@@ -34,6 +34,6 @@ class ShaderItem(DefaultMenuItem):
 @dataclass
 class SettingsMenuItem(DefaultMenuItem):
     status_labels: list[str] | None = field(default_factory=list)
-    linked_function: Callable[[bool], None] = field(kw_only=True)
+    linked_function: Callable[[bool], bool] = field(kw_only=True)
 
 

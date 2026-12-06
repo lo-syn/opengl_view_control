@@ -12,19 +12,14 @@ from handlers.transitions import MixShaderHandler
 from handlers.framebuffer import FrameBufferHandler
 from handlers.video import VideoHandler
 from handlers.isf_parser import ISFParser, ISFHandler
-
-from handlers.audio import (
-    AudioHandler,
-    AudioOutputRouter,
-    BLUETOOTH_CAPTURE_SINK,
-)
+from handlers.audio import AudioHandler
 from handlers.view import ViewHandler
+
 from menu_ui import MenuUI
 from schema import DefaultMenuItem, SettingsMenuItem, StatusBarItem
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtMultimedia import QMediaDevices
 from PyQt6.QtWidgets import (
     QApplication,
     QLabel,
@@ -59,14 +54,16 @@ class DefaultMenu(QWidget):
                 off_state_msg="disabled",
                 linked_function=self.set_midi_enabled,
             ),
-            "enable_audio_input": SettingsMenuItem(
-                status_labels=["disabled", "audio_file"],
-                linked_function=self.set_audio_input_enabled,
+            "audio_input_device": SettingsMenuItem(
+                linked_function=self.cycle_audio_input_device,
             ),
-            "enable_audio_output": SettingsMenuItem(
-                on_state_msg="enabled",
-                off_state_msg="disabled",
-                linked_function=self.set_audio_output_enabled,
+            "audio_output_device": SettingsMenuItem(
+                linked_function=self.cycle_audio_output_device,
+            ),
+            "enable_audio_engine": SettingsMenuItem(
+                on_state_msg="ON",
+                off_state_msg="OFF",
+                linked_function=self.set_audio_engine_enabled,
             ),
         }
 
@@ -76,6 +73,7 @@ class DefaultMenu(QWidget):
         self.fb_handler = FrameBufferHandler(self.osc_handler)
         self.view_handler = ViewHandler(self.osc_handler)
         self.video_handler = VideoHandler(self.osc_handler)
+        self.audio_handler = AudioHandler()
         self.isf_parser = ISFParser()
         self.isf_handler = ISFHandler()
         self.fx_isf_handler = ISFHandler()
@@ -86,15 +84,11 @@ class DefaultMenu(QWidget):
 
         self._current_fb = None
         self._fb_inputs = {0: None, 1: None}
-        self.audio_handler = None
 
-        # Audio mode state: 0=disabled, 1=audio_file
-        self.audio_mode = 0
-        self.file_audio_handler = None
-        self.output_router = AudioOutputRouter(self._audio_output_failed)
-        self.output_device_index = -1
-        self.media_devices = QMediaDevices(self)
-        self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
+        self.audio_input_index = 0
+        self.audio_output_index = 0
+        self.audio_engine_enabled = False
+        self._audio_engine_closed = False
 
         self.ui = MenuUI(self, self.app_settings["key_mapping"])
         self.ui.update_fb_status(self.fb_handler.status)
@@ -612,104 +606,123 @@ class DefaultMenu(QWidget):
         self.ui.clear_midi_mappings()
         return False
 
-    def set_audio_input_enabled(self, enabled: bool) -> bool:
-        """
-        Cycle through audio modes:
-        - Disabled (0) → Audio File (1) → Disabled (0)
-        
-        When enabled=True, advance to next mode.
-        When enabled=False, go to disabled mode.
-        """
-        try:
-            if not enabled:
-                self._stop_all_audio()
-                self.audio_mode = 0
-                return False
-            
-            self.audio_mode = (self.audio_mode + 1) % 2
-            if self.audio_mode == 1:
-                self._stop_all_audio()
-                if self.file_audio_handler is None:
-                    self.file_audio_handler = AudioHandler(self.osc_handler)
-                    self.file_audio_handler.set_output_router(self.output_router)
-                self.file_audio_handler.play()
-                self.ui.update_message_bar(f"Playing audio file: {self.file_audio_handler.active_audio_file}")
-                return True
-            
-            # audio_mode == 0
-            else:
-                self._stop_all_audio()
-                return False
-        except (ImportError, FileNotFoundError) as error:
-            # Only catch setup errors, not connection errors
-            self._stop_all_audio()
-            self.audio_mode = 0
-            self.ui.update_message_bar(f"Could not enable audio: {error}")
-            return False
-
-    def _apply_audio_output(self) -> None:
-        if self.file_audio_handler is not None:
-            self.file_audio_handler.set_output_router(self.output_router)
-
-    def _audio_output_failed(self, name: str) -> None:
-        # Handles closing output router and logging failure
-        self.output_router.disconnect()
-        self._apply_audio_output()
-        self.settings["enable_audio_output"].state = False
-        if self.current_page == "settings" and "enable_audio_output" in self.status_labels:
-            self.status_labels["enable_audio_output"].setText("disabled")
-        self.ui.update_message_bar(f"Unable to connect to {name}")
-
-    def _audio_outputs_changed(self) -> None:
-        device = self.output_router.device
-        if device is not None and not any(
-            candidate.id() == device.id() for candidate in self._available_audio_outputs()
-        ):
-            self._audio_output_failed(device.description())
+    @staticmethod
+    def _selected_device_name(devices, index: int) -> str | None:
+        if not devices:
+            return None
+        return devices[index % len(devices)]["name"]
 
     @staticmethod
-    def _available_audio_outputs():
-        """Return a list of available audio output devices, excluding the Bluetooth capture sink."""
-        return [
-            device
-            for device in QMediaDevices.audioOutputs()
-            if device.description() != BLUETOOTH_CAPTURE_SINK
-        ]
+    def _device_index(devices, name: str | None) -> int:
+        if name is not None:
+            for index, device in enumerate(devices):
+                if device["name"] == name:
+                    return index
+        return 0
 
-    def set_audio_output_enabled(self, enabled: bool) -> bool:
-        if not enabled:
-            self.output_router.disconnect()
-            self._apply_audio_output()
-            self.output_device_index = -1
-            return False
+    def _audio_device_status(self, device_type: str) -> str:
+        if device_type == "input":
+            devices = self.audio_handler.input_devices
+            index = self.audio_input_index
+        else:
+            devices = self.audio_handler.output_devices
+            index = self.audio_output_index
 
-        devices = self._available_audio_outputs()
         if not devices:
-            self._audio_output_failed("output device")
-            self.output_device_index = -1
+            return "No devices"
+        index %= len(devices)
+        return f"{devices[index]['name']} ({index + 1}/{len(devices)})"
+
+    def _cycle_audio_device(self, device_type: str) -> bool:
+        if self.audio_engine_enabled:
+            self.ui.update_message_bar("Stop the audio engine before changing devices")
             return False
-        self.output_device_index += 1
-        if self.output_device_index >= len(devices):
-            return self.set_audio_output_enabled(False)
-        device = devices[self.output_device_index]
-        try:
-            connected = self.output_router.connect(device)
-        except (OSError, RuntimeError):
-            logger.exception("Could not open output device %s", device.description())
-            connected = False
-        if not connected:
-            self._audio_output_failed(device.description())
+
+        if device_type == "input":
+            devices = self.audio_handler.input_devices
+            index = self.audio_input_index
+        else:
+            devices = self.audio_handler.output_devices
+            index = self.audio_output_index
+
+        if not devices:
+            self.ui.update_message_bar(f"No audio {device_type} devices are available")
             return False
-        self._apply_audio_output()
+
+        index = (index + 1) % len(devices)
+        if device_type == "input":
+            self.audio_input_index = index
+        else:
+            self.audio_output_index = index
         return True
-    
-    def _stop_all_audio(self):
-        """Stop all audio handlers."""
-        if self.file_audio_handler is not None:
-            try:
-                self.file_audio_handler.stop()
-            except Exception:
-                pass
+
+    def cycle_audio_input_device(self, _enabled: bool) -> bool:
+        return self._cycle_audio_device("input")
+
+    def cycle_audio_output_device(self, _enabled: bool) -> bool:
+        return self._cycle_audio_device("output")
+
+    def _set_audio_status(self, enabled: bool) -> None:
+        for status in (self.ui.status_bar_container.fb0, self.ui.status_bar_container.fb1):
+            status.audio_state = enabled
+        self.ui.redraw_status_labels()
+
+    def set_audio_engine_enabled(self, enabled: bool) -> bool:
+        if not enabled:
+            if not self._audio_engine_closed:
+                self.audio_handler.engine.close()
+                self._audio_engine_closed = True
+            self.audio_engine_enabled = False
+            self._set_audio_status(False)
+            return False
+
+        input_name = self._selected_device_name(
+            self.audio_handler.input_devices, self.audio_input_index
+        )
+        output_name = self._selected_device_name(
+            self.audio_handler.output_devices, self.audio_output_index
+        )
+        if input_name is None or output_name is None:
+            self.ui.update_message_bar("Select an available audio input and output device")
+            return False
+
+        try:
+            if self._audio_engine_closed:
+                self.audio_handler = AudioHandler()
+                self.audio_input_index = self._device_index(
+                    self.audio_handler.input_devices, input_name
+                )
+                self.audio_output_index = self._device_index(
+                    self.audio_handler.output_devices, output_name
+                )
+                self._audio_engine_closed = False
+
+            input_name = self._selected_device_name(
+                self.audio_handler.input_devices, self.audio_input_index
+            )
+            output_name = self._selected_device_name(
+                self.audio_handler.output_devices, self.audio_output_index
+            )
+            if input_name is None or output_name is None:
+                raise RuntimeError("The selected audio device is no longer available")
+
+            self.audio_handler.engine.setup_devices(input_name, output_name)
+        except (ImportError, OSError, RuntimeError, ValueError) as error:
+            logger.exception("Could not start the audio engine")
+            if not self._audio_engine_closed:
+                self.audio_handler.engine.close()
+                self._audio_engine_closed = True
+            self.ui.update_message_bar(f"Could not start audio: {error}")
+            self.audio_engine_enabled = False
+            self._set_audio_status(False)
+            return False
+
+        self.audio_engine_enabled = True
+        self._set_audio_status(True)
+        self.ui.update_message_bar(
+            f"Audio active: {input_name} -> {output_name}"
+        )
+        return True
 
     def _create_settings_row(
         self, name: str, menu_item: DefaultMenuItem
@@ -717,16 +730,19 @@ class DefaultMenu(QWidget):
         row = QWidget()
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
-        row_layout.addWidget(QLabel(name))
+        display_names = {
+            "enable_midi": "Enable MIDI",
+            "audio_input_device": "Audio Input",
+            "audio_output_device": "Audio Output",
+            "enable_audio_engine": "Audio Engine",
+        }
+        row_layout.addWidget(QLabel(display_names.get(name, name)))
         row_layout.addStretch()
 
-        
-        # Special handling for audio mode display
-        if name == "enable_audio_input":
-            status = QLabel(self.settings[name].status_labels[self.audio_mode])
-        elif name == "enable_audio_output" and self.output_router.device is not None:
-            status = QLabel(self.output_router.device.description())
-
+        if name == "audio_input_device":
+            status = QLabel(self._audio_device_status("input"))
+        elif name == "audio_output_device":
+            status = QLabel(self._audio_device_status("output"))
         elif menu_item.state:
             status = QLabel(menu_item.on_state_msg)
         else:
@@ -743,36 +759,19 @@ class DefaultMenu(QWidget):
             return
         current_setting: SettingsMenuItem = self.settings[name]
         current_state = current_setting.state
-        
-        # Special handling for audio mode cycling - always advance mode
-        if name == "enable_audio_input":
-            # For audio, we always pass True to cycle through modes
-            # We never toggle off/on, we cycle between disabled and file audio
-            state = current_setting.linked_function(True)
-            
-            # Always keep button state as True (we're in audio mode selection)
-            # This ensures next press advances to next mode, not toggles back
-            current_setting.state = True
-            
-            # Update label with current mode name
-            mode_name = self.settings[name].status_labels[self.audio_mode]
-            self.status_labels[name].setText(mode_name)
-        elif name == "enable_audio_output":
-            state = current_setting.linked_function(True)
-            current_setting.state = state
-            device = self.output_router.device
-            self.status_labels[name].setText(
-                device.description() if device is not None else current_setting.off_state_msg
-            )
+
+        if name == "audio_input_device":
+            current_setting.linked_function(True)
+            self.status_labels[name].setText(self._audio_device_status("input"))
+        elif name == "audio_output_device":
+            current_setting.linked_function(True)
+            self.status_labels[name].setText(self._audio_device_status("output"))
         else:
-            # Normal toggle for other settings
             state = current_setting.linked_function(not current_state)
             current_setting.state = state
-            
-            if state:
-                self.status_labels[name].setText(current_setting.on_state_msg)
-            else:
-                self.status_labels[name].setText(current_setting.off_state_msg)
+            self.status_labels[name].setText(
+                current_setting.on_state_msg if state else current_setting.off_state_msg
+            )
 
     def activate_item(self, item):
         self.ui.clear_message_bar()
@@ -804,10 +803,11 @@ class DefaultMenu(QWidget):
         """
         logger.info("Application closing - cleaning up resources...")
 
-        # Stop all audio playback
         self.set_midi_enabled(False)
-        self._stop_all_audio()
-        self.output_router.disconnect()
+        self.audio_handler.engine.close()
+        self._audio_engine_closed = True
+        self.audio_engine_enabled = False
+        self._set_audio_status(False)
         
         # Close OSC socket
         self.osc_handler.udp_socket.close()
