@@ -1,47 +1,86 @@
 from collections.abc import Callable, Mapping
-from pydoc import text
-
-from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, QSignalBlocker, QTimer, Qt, pyqtSignal
+from PyQt6.QtWidgets import (
+    QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QProgressBar, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget,
+)
 from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtWidgets import QApplication
-from dataclasses import asdict
 
+from handlers.osc import OscHandler
 from schema import StatusBarContainer, StatusBarItem
 
-""" This module defines the MenuUI class and related components for handling
-    key mappings, list widget interactions, and the status bar
-    Serves as the central interface for managing the menu UI components
+"""800x480 dual-deck console with searchable media and live FULL-band controls.
+
+Configured keyboard actions remain on the library list. Four parameter cards
+are shown per page; changing targets or refreshing feedback never sends OSC.
 """
 
 COLOUR_SCHEME = {
-    None: "#484848",
-    True: "#5ba872",
-    False: "#c95b5b",
+    None: "#89939e",
+    True: "#68dfad",
+    False: "#89939e",
 }
 
 MIDI_TARGET_NAMES = {
-    "/fb0": "FB0 SH",
-    "/fb0/fx": "FB0 FX",
+    "/fb0": "A SHADER",
+    "/fb0/fx": "A FX",
     "/mix": "MIX",
-    "/fb1": "FB1 SH",
-    "/fb1/fx": "FB1 FX",
+    "/fb1": "B SHADER",
+    "/fb1/fx": "B FX",
 }
 
-MIDI_TARGET_BUTTON_NAMES = {
-    "/fb0": "FB0 SH",
-    "/fb0/fx": "FB0 FX",
-    "/fb1": "FB1 SH",
-    "/fb1/fx": "FB1 FX",
-    "/mix": "MIX",
+CONSOLE_STYLE = """
+QWidget { background: #1b1f24; color: #edf3f8; font: 12px "Segoe UI"; }
+QWidget#deck, QWidget#browser, QWidget#controls {
+    background: #11161b; border: 1px solid #303840; border-radius: 3px;
 }
-
-
-def add_layout_separator(layout: QHBoxLayout) -> None:
-    separator = QWidget()
-    separator.setFixedWidth(4)
-    separator.setStyleSheet("background-color: #000;")
-    layout.addWidget(separator)
+QWidget#parameterCard { background: #151a1f; border: 1px solid #303840; }
+QLabel { background: transparent; border: none; }
+QLabel#brand { font-size: 14px; font-weight: 600; }
+QLabel#muted, QLabel#parameterDetail { color: #89939e; font-size: 9px; }
+QLabel#deckName { font-size: 15px; font-weight: 600; }
+QLabel#parameterValue { font: 22px "Consolas"; }
+QLabel#gain { color: #ffb454; font-size: 9px; }
+QPushButton {
+    background: #232a31; color: #a6b2bd; border: 1px solid #373f48;
+    border-radius: 3px; padding: 4px 7px; font-size: 10px;
+}
+QPushButton:hover { background: #2b3540; }
+QPushButton:disabled { color: #64717e; background: #1d2329; }
+QPushButton[loaded="true"] { color: #ffb454; border-color: #655039; }
+QPushButton[selected="true"] {
+    color: #53d7f5; background: #1b2c33; border: 1px solid #4a8796;
+    border-bottom: 2px solid #53d7f5;
+}
+QPushButton#pageButton { font-size: 9px; padding: 4px; }
+QPushButton#loadA { color: #53d7f5; background: #1a2e36; }
+QPushButton#loadB { color: #ffb454; background: #2c241b; }
+QLineEdit {
+    background: #151b21; border: 1px solid #2b3540; border-radius: 3px;
+    padding: 4px 7px; font-size: 11px;
+}
+QListWidget { background: #0e1216; border: none; outline: none; }
+QListWidget::item { min-height: 26px; padding: 4px 8px; border: 1px solid transparent; }
+QListWidget::item:selected {
+    background: #183743; color: #f3fbff; border: 1px solid #2b5262;
+}
+QListWidget::item:hover { background: #1b242d; }
+QListWidget QWidget { background: transparent; }
+QSlider { background: transparent; }
+QSlider::groove:horizontal { height: 3px; background: #38424b; border-radius: 1px; }
+QSlider::sub-page:horizontal { background: #53d7f5; }
+QSlider::handle:horizontal {
+    background: #53d7f5; width: 10px; margin: -4px 0; border-radius: 5px;
+}
+QSlider#gainSlider::sub-page:horizontal, QSlider#gainSlider::handle:horizontal {
+    background: #ffb454;
+}
+QProgressBar { background: #34302b; border: none; }
+QProgressBar::chunk { background: #ffb454; }
+QScrollBar:vertical { width: 6px; background: #151a1f; }
+QScrollBar::handle:vertical { background: #45515c; min-height: 18px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+"""
 
 
 class DefaultListWidget(QListWidget):
@@ -59,6 +98,7 @@ class DefaultListWidget(QListWidget):
     view_fb0 = pyqtSignal()
     view_fb1 = pyqtSignal()
     cycle_midi_target = pyqtSignal()
+    pageRequested = pyqtSignal(str)
 
     def __init__(self, key_mapping: Mapping[str, str]):
         super().__init__()
@@ -134,9 +174,12 @@ class DefaultListWidget(QListWidget):
 
     def _move_current_row(self, offset: int) -> None:
         """ Move the current row by the given offset """
-        if self.count():
-            row = self.currentRow()
-            self.setCurrentRow(max(0, min(self.count() - 1, row + offset)))
+        row = self.currentRow() + offset
+        while 0 <= row < self.count():
+            if not self.item(row).isHidden():
+                self.setCurrentRow(row)
+                return
+            row += offset
 
     def keyPressEvent(self, event: QKeyEvent):
         """ Handle key press events and trigger the corresponding actions """
@@ -195,239 +238,383 @@ class DefaultListWidget(QListWidget):
         super().focusOutEvent(event)
 
 
+class ParameterCard(QWidget):
+    baseChanged = pyqtSignal(float)
+    gainChanged = pyqtSignal(float)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("parameterCard")
+        self.parameter: str | None = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 5, 8, 5)
+        layout.setSpacing(1)
+        self.name = QLabel()
+        self.name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.value = QLabel("--")
+        self.value.setObjectName("parameterValue")
+        self.value.setToolTip("Combined parameter output")
+        self.base_slider = self._slider()
+        self.base_slider.valueChanged.connect(lambda value: self.baseChanged.emit(value / 1000))
+        gain_row = QHBoxLayout()
+        gain_label = QLabel("AUDIO GAIN")
+        gain_label.setObjectName("gain")
+        self.gain_value = QLabel("0.00")
+        self.gain_value.setObjectName("gain")
+        gain_row.addWidget(gain_label)
+        gain_row.addStretch()
+        gain_row.addWidget(self.gain_value)
+        self.gain_slider = self._slider()
+        self.gain_slider.setObjectName("gainSlider")
+        self.gain_slider.valueChanged.connect(lambda value: self.gainChanged.emit(value / 1000))
+        self.detail = QLabel()
+        self.detail.setObjectName("parameterDetail")
+        for widget in (self.name, self.value, self.base_slider):
+            layout.addWidget(widget)
+        layout.addLayout(gain_row)
+        layout.addWidget(self.gain_slider)
+        layout.addWidget(self.detail)
+
+    @staticmethod
+    def _slider() -> QSlider:
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, 1000)
+        slider.setFixedHeight(14)
+        slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return slider
+
+    def update_levels(
+        self, base: float | None, gain: float, combined: float | None, full: float,
+    ) -> None:
+        self.value.setText("--" if combined is None else f"{combined:.2f}")
+        self.gain_value.setText(f"{gain:.2f}")
+        base_text = "--" if base is None else f"{base:.2f}"
+        audio = full * gain
+        self.detail.setText(f"{base_text} + {audio:.2f} audio")
+        for slider, value in ((self.base_slider, base or 0.0), (self.gain_slider, gain)):
+            if not slider.isSliderDown():
+                with QSignalBlocker(slider):
+                    slider.setValue(round(value * 1000))
+
+
 class MenuUI:
-    def __init__(self, window: QWidget, key_mapping: Mapping[str, str]):
-        window.setWindowTitle("Default menu")
-        window.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-        )
-        window.setFixedSize(420, 280)
-        window.setStyleSheet(
-            "QWidget { background-color: #000; color: #fff; font-size: 7pt; }"
-            "QListWidget { border: 0; }"
-            "QListWidget::item { padding: 0 6px; }"
-            "QListWidget::item:selected { background-color: #555; color: #fff; }"
-            "QListWidget QWidget { background-color: transparent; }"
-        )
+    """Compact 800x480 performance console; handlers remain the source of truth."""
 
-        layout = QVBoxLayout(window)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(4)
-
-        self.title = QLabel()
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setStyleSheet("color: #fff; font-size: 9pt;")
-        layout.addWidget(self.title)
-
-        """ Add Framebuffer Status bar, displays what is currently bound to each framebuffer """
-        self.status_bar = QWidget()
-        self.status_bar.setMinimumHeight(28)
-        self.status_bar.setStyleSheet(
-            f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
-        )
-        status_layout = QHBoxLayout(self.status_bar)
-        status_layout.setContentsMargins(0, 0, 0, 0)
-        status_layout.setSpacing(0)
-        self.fb_labels = {0: QLabel(), 1: QLabel()}
-        self.fb_view_labels = {}
-        self.fb_fx_labels = {}
-        self.fb_fx_states: dict[int, bool | None] = {0: None, 1: None}
-        self.mix_state: bool | None = None,
-        for index, label in enumerate(
-            (self.fb_labels[0], self.fb_labels[1])
-        ):
-            if index:
-                add_layout_separator(status_layout)
-                self.mix_label = QLabel("MIX")
-                self.mix_label.setAlignment(
-                    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-                )
-                self.set_mix_state(None)
-                status_layout.addWidget(self.mix_label)
-                add_layout_separator(status_layout)
-            block = QWidget()
-            border_colour = "#8000ff" if index == 0 else "#ff8800"
-            block.setStyleSheet(f"border: 1px solid {border_colour};")
-            block_layout = QHBoxLayout(block)
-            block_layout.setContentsMargins(0, 0, 0, 0)
-            block_layout.setSpacing(0)
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
-            label.setIndent(4)
-            block_layout.addWidget(label, 1)
-            add_layout_separator(block_layout)
-            view_label = QLabel("View")
-            view_label.setAlignment(
-                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-            )
-            view_label.setStyleSheet(
-                f"background-color: {COLOUR_SCHEME[None]}; padding: 0 6px;"
-            )
-            view_label.setMinimumWidth(
-                view_label.fontMetrics().horizontalAdvance("View") + 6
-            )
-            self.fb_view_labels[index] = view_label
-            block_layout.addWidget(view_label)
-            add_layout_separator(block_layout)
-            fx_label = QLabel("FX")
-            fx_label.setAlignment(
-                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-            )
-            fx_label.setStyleSheet(
-                f"background-color: {COLOUR_SCHEME[None]}; padding: 0 6px;"
-            )
-            self.fb_fx_labels[index] = fx_label
-            block_layout.addWidget(fx_label)
-            status_layout.addWidget(block, 1)
-        layout.addWidget(self.status_bar)
-
-        """ Add Input Status bar, displays the status of MIDI and audio inputs """
-        self.input_status_bar = QWidget()
-        self.input_status_bar.setMinimumHeight(28)
-        self.input_status_bar.setStyleSheet(
-            f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
-        )
-        self.input_status_layout = QHBoxLayout(self.input_status_bar)
-        self.input_status_layout.setContentsMargins(0, 0, 0, 0)
-        self.input_status_layout.setSpacing(0)
-        self.status_bar_container = StatusBarContainer()
-        for i in range(2):
-            # Avoid setting seperator for the first block
-            if i:
-                add_layout_separator(self.input_status_layout)
-
-            block = QWidget()
-            block.setObjectName("inputStatusBlock")
-            block_layout = QHBoxLayout(block)
-            block_layout.setContentsMargins(0, 0, 0, 0)
-            block_layout.setSpacing(0)
-
-            label = QLabel("Status")
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
-            label.setStyleSheet("QLabel { padding: 4px 6px; }")
-
-            status = StatusBarItem(view_state=None, midi_state=False, audio_state=False, fx_state=False)
-            status.view_label = self.fb_view_labels[i]
-            audio_label = QLabel("Audio")
-            audio_label.setAlignment(
-                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-            )
-            audio_label.setStyleSheet(
-                f"background-color: {COLOUR_SCHEME[status.audio_state]};"
-            )
-            status.audio_label = audio_label
-            block_layout.addWidget(audio_label)
-
-            setattr(self.status_bar_container, f"fb{i}", status)
-            self.input_status_layout.addWidget(block, 1)
-
-        layout.addWidget(self.input_status_bar)
+    def __init__(
+        self, window: QWidget, key_mapping: Mapping[str, str],
+        osc_handler: OscHandler | None = None,
+    ):
+        self.osc_handler = osc_handler
+        self._midi_enabled = False
+        window.setWindowTitle("Visual Control")
+        window.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        window.setFixedSize(800, 480)
+        window.setStyleSheet(CONSOLE_STYLE)
+        self.list_widget = DefaultListWidget(key_mapping)
+        self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list_widget.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.list_widget.cycle_midi_target.connect(self.cycle_midi_target)
+        self.list_widget.currentRowChanged.connect(self._update_selection)
 
         self.midi_mappings: dict[str, list[str]] = {}
+        self.parameter_names: dict[str, list[str]] = {}
         self.selected_midi_target: str | None = None
+        self.parameter_page = 0
+        self.fb_labels: dict[int, QLabel] = {}
+        self.fb_view_labels: dict[int, QPushButton] = {}
+        self.fb_fx_labels: dict[int, QLabel] = {}
+        self.fb_fx_states: dict[int, bool | None] = {0: None, 1: None}
+        self.mix_state: bool | None = None
+        self.status_bar_container = StatusBarContainer()
+
+        layout = QVBoxLayout(window)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(8)
+        header = QHBoxLayout()
+        brand = QLabel("VISUAL / CONTROL")
+        brand.setObjectName("brand")
+        self.midi_label = QLabel("MIDI")
+        self.audio_label = QLabel("AUDIO")
+        header.addWidget(brand)
+        header.addStretch()
+        header.addWidget(self.midi_label)
+        header.addSpacing(12)
+        header.addWidget(self.audio_label)
+        layout.addLayout(header)
+
+        self.status_bar = QWidget()
+        self.status_bar.setFixedHeight(64)
+        decks = QHBoxLayout(self.status_bar)
+        decks.setContentsMargins(0, 0, 0, 0)
+        decks.setSpacing(8)
+        for fb in (0, 1):
+            deck = QWidget()
+            deck.setObjectName("deck")
+            deck_layout = QGridLayout(deck)
+            deck_layout.setContentsMargins(10, 6, 10, 6)
+            deck_layout.setSpacing(3)
+            heading = QLabel(f"{'A' if fb == 0 else 'B'}  /  FRAMEBUFFER {fb}")
+            heading.setStyleSheet(f"color: {'#53d7f5' if fb == 0 else '#ffb454'}; font-size: 9px;")
+            name = QLabel("No media loaded")
+            name.setObjectName("deckName")
+            name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            output = self._button("OUTPUT", lambda fb=fb: self._view_requested(fb))
+            fx = QLabel("FX")
+            fx.setToolTip("Loaded effect status. Load the same effect again to reset it.")
+            fx.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            fx.setFixedWidth(28)
+            deck_layout.addWidget(heading, 0, 0)
+            deck_layout.addWidget(name, 1, 0)
+            deck_layout.addWidget(output, 0, 1, 2, 1)
+            deck_layout.addWidget(fx, 0, 2, 2, 1)
+            deck_layout.setColumnStretch(0, 1)
+            self.fb_labels[fb] = name
+            self.fb_view_labels[fb] = output
+            self.fb_fx_labels[fb] = fx
+            setattr(self.status_bar_container, f"fb{fb}", StatusBarItem(
+                view_label=output, audio_label=self.audio_label,
+                view_state=None, midi_state=False, audio_state=False, fx_state=False,
+            ))
+            decks.addWidget(deck, 1)
+        layout.addWidget(self.status_bar)
+
         self.midi_target_buttons: dict[str, QPushButton] = {}
-        target_bar = QWidget()
-        target_layout = QHBoxLayout(target_bar)
-        target_layout.setContentsMargins(0, 0, 0, 0)
-        target_layout.setSpacing(2)
+        targets = QHBoxLayout()
+        targets.setSpacing(5)
         for target, name in MIDI_TARGET_NAMES.items():
-            button = QPushButton(name)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.clicked.connect(lambda checked=False, target=target: self.select_midi_target(target))
-            description = name.replace("SH", "Shader")
-            button.setToolTip(f"Show {description} MIDI parameters")
+            button = self._button(name, lambda target=target: self.select_midi_target(target))
+            button.setFixedHeight(32)
+            button.setToolTip(f"Control {name}. Enable its MIDI mapping with the configured CTRL key.")
             self.midi_target_buttons[target] = button
-            target_layout.addWidget(button, 1)
-        layout.addWidget(target_bar)
+            targets.addWidget(button, 1)
+        layout.addLayout(targets)
 
-        """ Add secondary status bar; can be updated with misc parameters """
-        self.secondary_status_bar = QWidget()
-        self.secondary_status_bar.setMinimumHeight(28)
-        self.secondary_status_bar.setStyleSheet(
-           f"QWidget {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; }}"
-        )
-        self.secondary_status_layout = QHBoxLayout(self.secondary_status_bar)
-        self.secondary_status_layout.setContentsMargins(0, 0, 0, 0)
-        self.secondary_status_layout.setSpacing(0)
-        self.midi_target_label = QLabel("No active mappings")
-        self.midi_target_label.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.midi_target_label.setStyleSheet("QLabel { padding: 4px 6px; }")
-        self.secondary_status_layout.addWidget(self.midi_target_label)
-        layout.addWidget(self.secondary_status_bar)
+        workspace = QHBoxLayout()
+        workspace.setSpacing(8)
+        self.browser_panel = QWidget()
+        self.browser_panel.setObjectName("browser")
+        browser = QVBoxLayout(self.browser_panel)
+        browser.setContentsMargins(6, 5, 6, 5)
+        browser.setSpacing(4)
+        browser_header = QHBoxLayout()
+        self.title = QLabel("Library")
+        self.title.setObjectName("muted")
+        browser_header.addWidget(self.title)
+        browser_header.addStretch()
+        self.page_buttons: dict[str, QPushButton] = {}
+        for page, text in (
+            ("shaders", "SH"), ("videos", "VIDEO"), ("effects", "FX"),
+            ("transitions", "MIX"), ("settings", "SET"),
+        ):
+            button = self._button(text, lambda page=page: self.list_widget.pageRequested.emit(page))
+            button.setObjectName("pageButton")
+            button.setToolTip(page.title())
+            self.page_buttons[page] = button
+            browser_header.addWidget(button)
+        browser.addLayout(browser_header)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search collection...")
+        self.search.setAccessibleName("Search library")
+        self.search.textChanged.connect(self.filter_library)
+        browser.addWidget(self.search)
+        browser.addWidget(self.list_widget, 1)
+        browser_footer = QHBoxLayout()
+        self.selection_label = QLabel("No selection")
+        self.selection_label.setObjectName("muted")
+        self.selection_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        browser_footer.addWidget(self.selection_label, 1)
+        self.load_buttons: dict[int, QPushButton] = {}
+        for fb in (0, 1):
+            button = self._button(f"LOAD {'A' if fb == 0 else 'B'}", lambda fb=fb: self._load_requested(fb))
+            button.setObjectName("loadA" if fb == 0 else "loadB")
+            self.load_buttons[fb] = button
+            browser_footer.addWidget(button)
+        browser.addLayout(browser_footer)
+        workspace.addWidget(self.browser_panel, 6)
 
-        self.list_widget = DefaultListWidget(key_mapping)
-        self.list_widget.cycle_midi_target.connect(self.cycle_midi_target)
-        if self.list_widget.midi_cycle_key:
-            shortcut = self.list_widget.midi_cycle_key.removeprefix("Key_")
-            self.midi_target_label.setToolTip(f"Press {shortcut} to cycle active MIDI mappings")
-        self.list_widget.setSpacing(3)
-        layout.addWidget(self.list_widget)
+        self.control_panel = QWidget()
+        self.control_panel.setObjectName("controls")
+        controls = QVBoxLayout(self.control_panel)
+        controls.setContentsMargins(6, 5, 6, 5)
+        controls.setSpacing(4)
+        control_header = QHBoxLayout()
+        self.midi_target_label = QLabel("CONTROL / NONE")
+        self.midi_target_label.setStyleSheet("color: #53d7f5; font-size: 9px;")
+        control_header.addWidget(self.midi_target_label)
+        control_header.addStretch()
+        full_label = QLabel("FULL")
+        full_label.setObjectName("gain")
+        self.audio_meter = QProgressBar()
+        self.audio_meter.setRange(0, 1000)
+        self.audio_meter.setTextVisible(False)
+        self.audio_meter.setFixedSize(28, 4)
+        self.audio_value = QLabel("0.00")
+        self.audio_value.setObjectName("gain")
+        for widget in (full_label, self.audio_meter, self.audio_value):
+            control_header.addWidget(widget)
+        controls.addLayout(control_header)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(3)
+        self.parameter_cards = [ParameterCard() for _ in range(4)]
+        for index, card in enumerate(self.parameter_cards):
+            card.baseChanged.connect(lambda value, card=card: self._parameter_changed(card, value, False))
+            card.gainChanged.connect(lambda value, card=card: self._parameter_changed(card, value, True))
+            grid.addWidget(card, index // 2, index % 2)
+        controls.addLayout(grid, 1)
+        self.empty_parameters = QLabel("No active mappings.\nEnable MIDI in SET, load a shader,\nthen use its CTRL key to map controls.")
+        self.empty_parameters.setObjectName("muted")
+        self.empty_parameters.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        controls.addWidget(self.empty_parameters, 1)
+        pager = QHBoxLayout()
+        self.previous_parameters = self._button("<", lambda: self._change_parameter_page(-1))
+        self.next_parameters = self._button(">", lambda: self._change_parameter_page(1))
+        self.parameter_page_label = QLabel()
+        self.parameter_page_label.setObjectName("muted")
+        pager.addWidget(self.previous_parameters)
+        pager.addWidget(self.parameter_page_label, 1, Qt.AlignmentFlag.AlignCenter)
+        pager.addWidget(self.next_parameters)
+        controls.addLayout(pager)
+        workspace.addWidget(self.control_panel, 5)
+        layout.addLayout(workspace, 1)
 
-        self.message_bar = QLabel()
-        self.message_bar.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.message_bar.setWordWrap(True)
-        self.message_bar.setMinimumHeight(28)
-        self.message_bar.setStyleSheet(
-            f"QLabel {{ background-color: {COLOUR_SCHEME[None]}; color: #fff; padding: 4px 6px; }}"
-        )
-        layout.addWidget(self.message_bar)
+        footer = QHBoxLayout()
+        self.message_bar = QLabel("READY")
+        self.message_bar.setStyleSheet("color: #68dfad; font-size: 10px;")
+        self.message_bar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        footer.addWidget(self.message_bar, 1)
+        shortcut = self.list_widget.midi_cycle_key
+        cycle_hint = f"{shortcut.removeprefix('Key_')} TARGET  /  " if shortcut else ""
+        hints = QLabel(cycle_hint + "ESC CLOSE")
+        hints.setObjectName("muted")
+        footer.addWidget(hints)
+        layout.addLayout(footer)
+        self.list_widget.model().rowsInserted.connect(lambda: self.filter_library())
+        self.list_widget.model().rowsRemoved.connect(lambda: self.filter_library())
+        self.feedback_timer = QTimer(window)
+        self.feedback_timer.timeout.connect(self.refresh_parameter_values)
+        self.feedback_timer.start(33)
+        self.set_page("shaders")
         self._refresh_midi_target_view()
+        self.redraw_status_labels()
+        self.list_widget.setFocus()
+
+    @staticmethod
+    def _button(text: str, callback: Callable[[], None]) -> QPushButton:
+        button = QPushButton(text)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(lambda: callback())
+        return button
+
+    @staticmethod
+    def _selected(button: QPushButton, selected: bool) -> None:
+        button.setProperty("selected", selected)
+        button.style().unpolish(button)
+        button.style().polish(button)
+
+    def _view_requested(self, fb: int) -> None:
+        (self.list_widget.view_fb0 if fb == 0 else self.list_widget.view_fb1).emit()
+
+    def _load_requested(self, fb: int) -> None:
+        signal = self.list_widget.load_to_fb0 if fb == 0 else self.list_widget.load_to_fb1
+        self.list_widget._emit_current_item(signal.emit)
+
+    def set_page(self, page: str) -> None:
+        self.title.setText(page.title())
+        for name, button in self.page_buttons.items():
+            self._selected(button, name == page)
+        self.search.clear()
+        self.search.setEnabled(page != "settings")
+        for button in self.load_buttons.values():
+            button.setEnabled(page in ("shaders", "videos", "effects", "transitions"))
+        self.list_widget.setFocus()
+
+    def filter_library(self) -> None:
+        query = self.search.text().casefold()
+        visible_rows = []
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            # Keep folders visible so filtered files can still be reached.
+            visible = not query or query in item.text().casefold() or bool(item.data(Qt.ItemDataRole.UserRole + 1))
+            item.setHidden(not visible)
+            if visible:
+                visible_rows.append(row)
+        current = self.list_widget.currentRow()
+        if current not in visible_rows:
+            self.list_widget.setCurrentRow(visible_rows[0] if visible_rows else -1)
+        self._update_selection()
+
+    def _update_selection(self) -> None:
+        item = self.list_widget.currentItem()
+        text = item.text().strip() if item is not None else "No selection"
+        self.selection_label.setText(text)
+        self.selection_label.setToolTip(text)
 
     def clear_message_bar(self):
-        self.message_bar.clear()
+        self.message_bar.setText("READY")
+        self.message_bar.setToolTip("")
+        self.message_bar.setStyleSheet("color: #68dfad; font-size: 10px;")
 
     def update_message_bar(self, text: str) -> None:
-        """Update message bar text and immediately refresh the GUI """
         self.message_bar.setText(text)
-        QApplication.processEvents()
+        self.message_bar.setToolTip(text)
+        self.message_bar.setStyleSheet("color: #ffb454; font-size: 10px;")
 
     def update_fb_status(self, fb_labels: dict[int, str | bool | None]) -> None:
-        for fb_index, status in fb_labels.items():
-            self.fb_labels[fb_index].setText(str(status))
+        for fb, status in fb_labels.items():
+            text = status if isinstance(status, str) else "No media loaded"
+            self.fb_labels[fb].setText(text)
+            self.fb_labels[fb].setToolTip(text)
 
     def set_fb_fx_state(self, fb_index: int, state: bool | None) -> None:
-        """Set the top-row FX indicator independently for a framebuffer."""
-        label = self.fb_fx_labels[fb_index]
-        colour = COLOUR_SCHEME[state]
         self.fb_fx_states[fb_index] = state
-        label.setStyleSheet(f"background-color: {colour}; padding: 0 6px;")
+        self.fb_fx_labels[fb_index].setStyleSheet(
+            f"color: {'#ffb454' if state else '#89939e'}; font-size: 9px;"
+        )
 
     def set_mix_state(self, state: bool | None) -> None:
         self.mix_state = state
-        self.mix_label.setStyleSheet(
-            f"background-color: {COLOUR_SCHEME[state]}; padding: 0 6px;"
+        button = self.midi_target_buttons["/mix"]
+        button.setProperty("loaded", state is True)
+        button.setToolTip(
+            "Mix shader loaded" if state else "No mix shader loaded"
         )
+        self._selected(button, self.selected_midi_target == "/mix")
 
-    def set_midi_mapping(self, target: str, labels: list[str], select: bool = False) -> None:
+    def set_midi_mapping(
+        self, target: str, labels: list[str], select: bool = False,
+        parameter_names: list[str] | None = None,
+    ) -> None:
+        if parameter_names is not None and len(labels) != len(parameter_names):
+            raise ValueError("Parameter labels and names must have matching lengths")
         self.midi_mappings[target] = labels
+        self.parameter_names[target] = parameter_names if parameter_names is not None else labels
         if select or self.selected_midi_target is None:
             self.selected_midi_target = target
+        self.parameter_page = 0
         self._refresh_midi_target_view()
 
     def remove_midi_mapping(self, target: str) -> None:
         self.midi_mappings.pop(target, None)
+        self.parameter_names.pop(target, None)
         if self.selected_midi_target == target:
             self.selected_midi_target = next(
                 (name for name in MIDI_TARGET_NAMES if name in self.midi_mappings), None
             )
+        self.parameter_page = 0
         self._refresh_midi_target_view()
 
     def clear_midi_mappings(self) -> None:
         self.midi_mappings.clear()
+        self.parameter_names.clear()
         self.selected_midi_target = None
+        self.parameter_page = 0
         self._refresh_midi_target_view()
 
     def select_midi_target(self, target: str) -> None:
         if target in self.midi_mappings:
             self.selected_midi_target = target
+            self.parameter_page = 0
             self._refresh_midi_target_view()
 
     def cycle_midi_target(self) -> None:
@@ -436,49 +623,73 @@ class MenuUI:
             index = active.index(self.selected_midi_target) if self.selected_midi_target in active else -1
             self.select_midi_target(active[(index + 1) % len(active)])
 
+    def _change_parameter_page(self, offset: int) -> None:
+        self.parameter_page += offset
+        self._refresh_midi_target_view()
+
     def _refresh_midi_target_view(self) -> None:
         for target, button in self.midi_target_buttons.items():
-            active = target in self.midi_mappings
-            selected = target == self.selected_midi_target
-            button.setEnabled(active)
-            #button.setText(f"{MIDI_TARGET_BUTTON_NAMES[target]} {'ON' if active else 'OFF'}")
-            colour = COLOUR_SCHEME[True] if active else COLOUR_SCHEME[None]
-            border = "#fff" if selected else colour
-            button.setStyleSheet(
-                f"QPushButton {{ background-color: {colour}; color: #fff; "
-                f"border: 1px solid {border}; padding: 2px 0; }}"
-            )
+            button.setEnabled(target in self.midi_mappings)
+            self._selected(button, target == self.selected_midi_target)
         target = self.selected_midi_target
-        shortcut = self.list_widget.midi_cycle_key
-        shortcut_hint = f" [{shortcut.removeprefix('Key_')}]" if shortcut else ""
-        self.midi_target_label.setText(
-            f"View: {MIDI_TARGET_NAMES[target]}{shortcut_hint}" if target else "No active mappings"
-        )
-        labels = self.midi_mappings[target] if target else []
-        self.populate_secondary_status_layout(labels or (["No parameters"] if target else []))
+        self.midi_target_label.setText(f"CONTROL / {MIDI_TARGET_NAMES[target]}" if target else "CONTROL / NONE")
+        labels = self.midi_mappings.get(target, []) if target is not None else []
+        names = self.parameter_names.get(target, []) if target is not None else []
+        pages = max(1, (len(labels) + 3) // 4)
+        self.parameter_page = max(0, min(self.parameter_page, pages - 1))
+        start = self.parameter_page * 4
+        for index, card in enumerate(self.parameter_cards):
+            position = start + index
+            visible = position < len(labels)
+            card.setVisible(visible)
+            card.parameter = names[position] if visible else None
+            if visible:
+                card.name.setText(labels[position])
+                card.name.setToolTip(labels[position])
+                card.base_slider.setAccessibleName(f"{labels[position]} base value")
+                card.gain_slider.setAccessibleName(f"{labels[position]} audio gain")
+                card.setEnabled(self.osc_handler is not None)
+        self.empty_parameters.setVisible(not labels)
+        self.previous_parameters.setEnabled(self.parameter_page > 0)
+        self.next_parameters.setEnabled(self.parameter_page + 1 < pages)
+        self.parameter_page_label.setText(f"{self.parameter_page + 1} / {pages}" if labels else "No parameters")
+        self.refresh_parameter_values()
 
-    def clear_secondary_status_layout(self):
-        while self.secondary_status_layout.count() > 1:
-            item = self.secondary_status_layout.takeAt(1)
-            if item.widget():
-                item.widget().deleteLater()
+    def _parameter_changed(self, card: ParameterCard, value: float, gain: bool) -> None:
+        if self.osc_handler is None or self.selected_midi_target is None or card.parameter is None:
+            raise RuntimeError("Parameter controls require an active mapping")
+        if gain:
+            self.osc_handler.set_audio_gain(self.selected_midi_target, card.parameter, value)
+        else:
+            self.osc_handler.set_level(self.selected_midi_target, "midi", card.parameter, value)
+        self.refresh_parameter_values()
 
-    def populate_secondary_status_layout(self, labels: list[str]):
-        self.clear_secondary_status_layout()
-        for index, label in enumerate(labels):
-            label_widget = QLabel(label)
-            label_widget.setAlignment(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
-            separator = " border-right: 1px solid #555;" if index < len(labels) - 1 else ""
-            label_widget.setStyleSheet(f"QLabel {{ padding: 4px 6px;{separator} }}")
-            self.secondary_status_layout.addWidget(label_widget, 1)
+    def refresh_parameter_values(self) -> None:
+        if self.osc_handler is None:
+            return
+        full = self.osc_handler.audio_full
+        self.audio_value.setText(f"{full:.2f}")
+        self.audio_value.setToolTip(f"FULL audio level: {full:.8f}")
+        self.audio_meter.setValue(round(min(1.0, full) * 1000))
+        if self.selected_midi_target is not None:
+            for card in self.parameter_cards:
+                if card.parameter is not None:
+                    card.update_levels(*self.osc_handler.get_parameter_levels(
+                        self.selected_midi_target, card.parameter
+                    ), full=full)
 
     def redraw_status_labels(self):
-        """ Redraw the status labels """
-        status_labels = [self.status_bar_container.fb0, self.status_bar_container.fb1]
-        for label in status_labels:
-            view_state = label.view_state
-            audio_state = label.audio_state
-            label.view_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[view_state]};")
-            label.audio_label.setStyleSheet(f"background-color: {COLOUR_SCHEME[audio_state]};")
+        statuses = (self.status_bar_container.fb0, self.status_bar_container.fb1)
+        for fb, status in enumerate(statuses):
+            if status is not None:
+                colour = COLOUR_SCHEME[status.view_state]
+                self.fb_view_labels[fb].setStyleSheet(
+                    f"color: {colour}; font-size: 9px; border: 1px solid #36564a;"
+                )
+        self.midi_label.setStyleSheet(f"color: {COLOUR_SCHEME[self._midi_enabled]}; font-size: 10px;")
+        audio_enabled = any(status is not None and status.audio_state for status in statuses)
+        self.audio_label.setStyleSheet(f"color: {COLOUR_SCHEME[audio_enabled]}; font-size: 10px;")
+
+    def set_midi_enabled(self, enabled: bool) -> None:
+        self._midi_enabled = enabled
+        self.redraw_status_labels()

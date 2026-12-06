@@ -18,7 +18,7 @@ from handlers.view import ViewHandler
 from menu_ui import MenuUI
 from schema import DefaultMenuItem, SettingsMenuItem, StatusBarItem
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QSize
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import (
     QApplication,
@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QWidget,
     QListWidgetItem,
+    QSizePolicy,
 )
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ class DefaultMenu(QWidget):
         self.audio_timer = QTimer(self)
         self.audio_timer.timeout.connect(self.read_audio)
 
-        self.ui = MenuUI(self, self.app_settings["key_mapping"])
+        self.ui = MenuUI(self, self.app_settings["key_mapping"], self.osc_handler)
         self.ui.update_fb_status(self.fb_handler.status)
 
         # Connect actions to functions
@@ -110,6 +111,7 @@ class DefaultMenu(QWidget):
         self.ui.list_widget.view_fb1.connect(lambda:self.view_btn_pressed(1))
         self.ui.list_widget.navigateLeft.connect(self.navigate_left)
         self.ui.list_widget.closeRequested.connect(self.close)
+        self.ui.list_widget.pageRequested.connect(self.show_page)
 
         self.status_labels: dict[str, QLabel] = {}
         self.shader_status_labels: dict[tuple[str, str], QLabel] = {}
@@ -135,7 +137,7 @@ class DefaultMenu(QWidget):
         for row_index in range(self.ui.list_widget.count()):
             row = self.ui.list_widget.itemWidget(self.ui.list_widget.item(row_index))
             if row is not None:
-                background = "#555" if row_index == selected_row else "transparent"
+                background = "#183743" if row_index == selected_row else "transparent"
                 row.setStyleSheet(f"background-color: {background};")
 
     def show_shaders(self):
@@ -143,7 +145,7 @@ class DefaultMenu(QWidget):
         """ Show shader menu """
         self.current_page = "shaders"
         self.ui.list_widget.set_load_hold_enabled(True)
-        self.ui.title.setText("SHADER")
+        self.ui.set_page("shaders")
         self.ui.list_widget.clear()
 
         """ Browser handler and filter, specifically for shaders """
@@ -158,7 +160,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         self.current_page = "videos"
         self.ui.list_widget.set_load_hold_enabled(True)
-        self.ui.title.setText("VIDEOS")
+        self.ui.set_page("videos")
         self.ui.list_widget.clear()
 
         self.browser_handler = BrowserHandler(self.default_video_dir, self.video_browser_filter)
@@ -170,7 +172,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         self.current_page = "effects"
         self.ui.list_widget.set_load_hold_enabled(False)
-        self.ui.title.setText("EFFECTS")
+        self.ui.set_page("effects")
         self.ui.list_widget.clear()
 
         self.browser_handler = BrowserHandler(self.default_effect_shader_dir, self.effect_shader_browser_filter)
@@ -182,7 +184,7 @@ class DefaultMenu(QWidget):
         self.ui.clear_message_bar()
         self.current_page = "transitions"
         self.ui.list_widget.set_load_hold_enabled(False)
-        self.ui.title.setText("TRANSITIONS")
+        self.ui.set_page("transitions")
         self.ui.list_widget.clear()
 
         self.browser_handler = BrowserHandler(self.default_mix_shader_dir, self.mix_shader_browser_filter)
@@ -195,7 +197,7 @@ class DefaultMenu(QWidget):
         # Show settings menu
         self.current_page = "settings"
         self.ui.list_widget.set_load_hold_enabled(False)
-        self.ui.title.setText("SETTINGS")
+        self.ui.set_page("settings")
         self.ui.list_widget.clear()
         self._populate_menu(self.settings)
         self.ui.list_widget.setCurrentRow(0)
@@ -206,7 +208,7 @@ class DefaultMenu(QWidget):
         # Show browser menu
         self.current_page = "browser"
         self.ui.list_widget.set_load_hold_enabled(False)
-        self.ui.title.setText("BROWSER")
+        self.ui.set_page("browser")
         try:
             self.browser_handler.populate(self.ui.list_widget)
         except OSError as error:
@@ -226,8 +228,33 @@ class DefaultMenu(QWidget):
             row = self._create_settings_row(name, menu_item)
             self.ui.list_widget.insertItem(insertion_row, item)
             insertion_row += 1
-            item.setSizeHint(row.sizeHint())
+            item.setSizeHint(QSize(0, 36))
             self.ui.list_widget.setItemWidget(item, row)
+
+    def show_page(self, page: str) -> None:
+        pages = {
+            "shaders": self.show_shaders, "videos": self.show_videos,
+            "effects": self.show_effects, "transitions": self.show_transitions,
+            "settings": self.show_settings,
+        }
+        try:
+            pages[page]()
+        except OSError as error:
+            logger.exception("Could not open media page")
+            self.ui.update_message_bar(f"Could not open {page}: {error}")
+
+    def _set_ui_midi_mapping(self, target: str, handler: ISFHandler, fb: int, select: bool = False) -> None:
+        if self.midi_handler is None:
+            raise RuntimeError("Cannot display MIDI controls without a MIDI handler")
+        names = list(self.midi_handler.midi_maps[target].values())
+        labels_by_name = {
+            param.name: param.label or label
+            for label, param in handler.isf_inputs.get(fb, {}).items()
+        }
+        self.ui.set_midi_mapping(
+            target, [labels_by_name[name] for name in names],
+            select=select, parameter_names=names,
+        )
 
     def navigate_right(self):
         if self.current_page == "shaders":
@@ -285,7 +312,7 @@ class DefaultMenu(QWidget):
             self.midi_handler.set_destination_mapping(f"/fb{fb}", reset=True)
             self.midi_handler.set_destination_mapping(f"/fb{fb}", self.isf_handler.isf_inputs.get(fb, {}))
 
-            self.ui.set_midi_mapping(fb_midi_target, self.isf_handler.create_labels(fb), select=True)
+            self._set_ui_midi_mapping(fb_midi_target, self.isf_handler, fb, select=True)
             self.ui.update_message_bar(f"Controlling Fb{fb}")
             setattr(current_status_label, "midi_state", True)
             self.ui.redraw_status_labels()
@@ -326,7 +353,7 @@ class DefaultMenu(QWidget):
             """ Set MIDI mapping for the FX on the framebuffer """
             self.midi_handler.set_destination_mapping(fx_midi_target, self.fx_isf_handler.isf_inputs.get(fb, {}))
 
-            self.ui.set_midi_mapping(fx_midi_target, self.fx_isf_handler.create_labels(fb), select=True)
+            self._set_ui_midi_mapping(fx_midi_target, self.fx_isf_handler, fb, select=True)
             self.ui.update_message_bar(f"Controlling Fb{fb}")
             setattr(current_status_label, "fx_state", True)
             self.ui.redraw_status_labels()
@@ -361,7 +388,7 @@ class DefaultMenu(QWidget):
 
             self.midi_handler.set_destination_mapping(mix_midi_target, reset=True)
             self.midi_handler.set_destination_mapping(mix_midi_target, self.mix_isf_handler.isf_inputs[fb])
-            self.ui.set_midi_mapping(mix_midi_target, self.mix_isf_handler.create_labels(fb), select=True)
+            self._set_ui_midi_mapping(mix_midi_target, self.mix_isf_handler, fb, select=True)
             self.ui.update_message_bar(f"Controlling Mix")
             return
 
@@ -419,7 +446,7 @@ class DefaultMenu(QWidget):
             if getattr(current_status_label, "midi_state") is True:
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}", reset=True)
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}", self.isf_handler.isf_inputs.get(key_no, {}))
-                self.ui.set_midi_mapping(f"/fb{key_no}", self.isf_handler.create_labels(key_no))
+                self._set_ui_midi_mapping(f"/fb{key_no}", self.isf_handler, key_no)
 
             if is_isf:
                 self.ui.update_message_bar(f"Loaded ISF shader: {isf_metadata.name or shader}")
@@ -489,7 +516,7 @@ class DefaultMenu(QWidget):
             if getattr(current_status_label, "fx_state", None):
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", reset=True)
                 self.midi_handler.set_destination_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.isf_inputs.get(key_no, {}))
-                self.ui.set_midi_mapping(f"/fb{key_no}/fx", self.fx_isf_handler.create_labels(key_no))
+                self._set_ui_midi_mapping(f"/fb{key_no}/fx", self.fx_isf_handler, key_no)
 
             self.ui.set_fb_fx_state(key_no, True)
             self.ui.redraw_status_labels()
@@ -529,7 +556,7 @@ class DefaultMenu(QWidget):
             if self.midi_handler is not None and "/mix" in self.ui.midi_mappings:
                 self.midi_handler.set_destination_mapping("/mix", reset=True)
                 self.midi_handler.set_destination_mapping("/mix", isf_inputs)
-                self.ui.set_midi_mapping("/mix", self.mix_isf_handler.create_labels(key_no))
+                self._set_ui_midi_mapping("/mix", self.mix_isf_handler, key_no)
 
             for idx, view_state in enumerate((self.ui.status_bar_container.fb0.view_state,
                                self.ui.status_bar_container.fb1.view_state)):
@@ -587,6 +614,7 @@ class DefaultMenu(QWidget):
                 return False
 
             self.midi_handler = midi_handler
+            self.ui.set_midi_enabled(True)
             self.midi_timer = QTimer(self)
             self.midi_timer.timeout.connect(
                 lambda: self.midi_handler.read_midi(self.ui.selected_midi_target)
@@ -610,6 +638,7 @@ class DefaultMenu(QWidget):
             status.fx_state = False
         self.ui.redraw_status_labels()
         self.ui.clear_midi_mappings()
+        self.ui.set_midi_enabled(False)
         return False
 
     @staticmethod
@@ -774,8 +803,10 @@ class DefaultMenu(QWidget):
             status = QLabel(menu_item.off_state_msg)
         
         status.setObjectName("activeStatus")
+        status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        status.setToolTip(status.text())
         self.status_labels[name] = status
-        row_layout.addWidget(status)
+        row_layout.addWidget(status, 1)
         return row
 
     def _run_settings_option(self, name: str):
@@ -797,6 +828,7 @@ class DefaultMenu(QWidget):
             self.status_labels[name].setText(
                 current_setting.on_state_msg if state else current_setting.off_state_msg
             )
+        self.status_labels[name].setToolTip(self.status_labels[name].text())
 
     def activate_item(self, item):
         self.ui.clear_message_bar()
@@ -828,6 +860,7 @@ class DefaultMenu(QWidget):
         """
         logger.info("Application closing - cleaning up resources...")
 
+        self.ui.feedback_timer.stop()
         self.set_midi_enabled(False)
         self.set_audio_engine_enabled(False)
         
@@ -849,9 +882,12 @@ def main():
     app = QApplication(sys.argv)
     menu = DefaultMenu()
 
-    screen_geometry = app.primaryScreen().availableGeometry()
-    x_position = (screen_geometry.width() - menu.width()) // 2
-    y_position = screen_geometry.height() - menu.height() - 18
+    screen = app.primaryScreen()
+    screen_geometry = screen.availableGeometry()
+    if screen_geometry.height() < menu.height():
+        screen_geometry = screen.geometry()
+    x_position = max(0, (screen_geometry.width() - menu.width()) // 2)
+    y_position = max(0, screen_geometry.height() - menu.height() - 18)
     menu.move(screen_geometry.x() + x_position, screen_geometry.y() + y_position)
     menu.show()
     sys.exit(app.exec())

@@ -117,11 +117,29 @@ class OscHandler:
                 if key[0] == target:
                     del state[key]
 
-    def _send_level(self, address: str, param: str, threshold: float = 0.0) -> None:
-        key = (address, param)
+    @property
+    def audio_full(self) -> float:
+        return self._audio_full
+
+    def get_parameter_levels(
+        self, target: str, param: str,
+    ) -> tuple[float | None, float, float | None]:
+        """Read live mixer state without changing or sending a parameter."""
+        key = (target, param)
+        levels = self._levels.get(key)
+        gain = self._audio_gains.get(key, 0.0)
+        if levels is None:
+            return None, gain, None
+        return levels.get("midi"), gain, self._combined_level(key)
+
+    def _combined_level(self, key: tuple[str, str]) -> float:
         levels = self._levels[key]
         audio = levels.get("audio", 0.0) * self._audio_gains.get(key, 0.0)
-        combined = min(1.0, levels.get("midi", 0.0) + audio)
+        return min(1.0, levels.get("midi", 0.0) + audio)
+
+    def _send_level(self, address: str, param: str, threshold: float = 0.0) -> None:
+        key = (address, param)
+        combined = self._combined_level(key)
         last_value = self._last_sent_levels.get(key)
         if last_value is not None and (
             combined == last_value or abs(combined - last_value) < threshold

@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Optional
-from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLabel, QPushButton
 from collections.abc import Callable
 
 @dataclass
@@ -12,11 +12,11 @@ class DefaultMenuItem:
 
 @dataclass
 class StatusBarItem:
-    view_label: QLabel | None = None
+    view_label: QLabel | QPushButton | None = None
     midi_label: QLabel | None = None
     audio_label: QLabel | None = None
     fx_label: QLabel | None = None
-    view_state: bool = False
+    view_state: bool | None = False
     midi_state: bool = False
     audio_state: bool = False
     fx_state: bool = False
