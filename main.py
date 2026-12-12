@@ -1,4 +1,6 @@
 import sys
+import platform
+import socket
 import json
 from pathlib import Path
 import logging
@@ -20,6 +22,7 @@ from schema import DefaultMenuItem, SettingsMenuItem, StatusBarItem
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtNetwork import QAbstractSocket, QNetworkInterface
 from PyQt6.QtWidgets import (
     QApplication,
     QLabel,
@@ -64,6 +67,11 @@ class DefaultMenu(QWidget):
                 on_state_msg="ON",
                 off_state_msg="OFF",
                 linked_function=self.set_audio_engine_enabled,
+            ),
+            "show_ip": SettingsMenuItem(
+                on_state_msg="",
+                off_state_msg="",
+                linked_function=self.show_ip,
             ),
         }
 
@@ -797,6 +805,36 @@ class DefaultMenu(QWidget):
             self.status_labels[name].setText(
                 current_setting.on_state_msg if state else current_setting.off_state_msg
             )
+
+    def show_ip(self, state: bool):
+        flags = QNetworkInterface.InterfaceFlag
+        interface_names = {
+            QNetworkInterface.InterfaceType.Wifi: "Wi-Fi",
+            QNetworkInterface.InterfaceType.Ethernet: "Ethernet",
+        }
+        addresses = {name: [] for name in interface_names.values()}
+        for interface in QNetworkInterface.allInterfaces():
+            name = interface_names.get(interface.type())
+            if (
+                name is None
+                or not interface.flags() & flags.IsUp
+                or not interface.flags() & flags.IsRunning
+            ):
+                continue
+            for entry in interface.addressEntries():
+                ip = entry.ip()
+                if (
+                    ip.protocol() == QAbstractSocket.NetworkLayerProtocol.IPv4Protocol
+                    and not ip.isLoopback()
+                ):
+                    addresses[name].append(ip.toString())
+        messages = [
+            f"{name}: {ip}"
+            for name, ips in addresses.items()
+            for ip in ips
+        ]
+        messages.extend(f"{name}: None" for name, ips in addresses.items() if not ips)
+        self.ui.update_message_bar(" | ".join(messages))
 
     def activate_item(self, item):
         self.ui.clear_message_bar()
